@@ -1,0 +1,32 @@
+# The network before a rollout: no node runs the new version yet.
+# Compare it with pushsync-rollout.yaml, which has the same network with a
+# part of the nodes on the candidate.
+simulator: pushsync
+about: Baseline for pushsync-rollout, 100 nodes on v2.8.4 and 1,000 on v2.8.5
+
+bee:
+  candidate: v2.8.5        # no node group runs it here; it is the Bee module of the build
+  other:
+    v285: v2.8.5
+    v284: v2.8.4
+
+network:
+  radius: 8                # 256 neighborhoods, about 4 nodes in each
+  origin:
+    version: v285          # the same origin as in pushsync-rollout.yaml
+  node-groups:
+    - {name: old, count: 100, version: v284}
+    - {name: current, count: 1000, version: v285}
+
+load:
+  kind: upload
+  chunks: 5000
+
+model:
+  credit: discrete
+
+stop:
+  network-time: 5m
+  same-chunk-same-node: 2000
+
+seeds: [1, 2, 3]

@@ -1,0 +1,41 @@
+# Network conditions in a small network: slow nodes, nodes that do not answer,
+# nodes that cannot forward, stream resets, and an origin with few peers.
+simulator: pushsync
+about: Upload through 600 nodes, a part of them slow, silent or not ready
+
+bee:
+  candidate: v2.8.5
+
+network:
+  radius: 6
+  node-groups:
+    - {name: normal, count: 480, version: candidate}
+    - name: slow
+      count: 40
+      version: candidate
+      extra-latency: 2s          # added to every link of the node
+    - name: silent
+      count: 40
+      version: candidate
+      stall-share: 0.5           # half of the streams to the node get no answer
+    - name: starting
+      count: 40
+      version: candidate
+      fault:
+        kind: warmup             # warmup | no-peers | missing-peers
+        until: 30s               # network time; without it the whole run
+  origin:
+    missing-peers-share: 0.5     # the origin has half of its peers below the radius
+
+load:
+  kind: upload
+  chunks: 2000
+
+model:
+  credit: discrete
+  stream-reset-share: 0.01       # 1 % of the streams end with an error
+
+stop:
+  network-time: 10m
+
+seeds: [1]

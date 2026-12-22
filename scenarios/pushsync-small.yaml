@@ -1,0 +1,22 @@
+# The smallest useful network: quick to run, every node on one Bee version.
+simulator: pushsync
+about: Upload through 600 nodes that all run the candidate
+
+bee:
+  candidate: v2.8.5        # tag, commit or branch of ethersphere/bee, or the path of a local checkout
+
+network:
+  radius: 6                # 64 neighborhoods, about 9 nodes in each
+  node-groups:
+    - name: all
+      count: 600
+      version: candidate
+
+load:
+  kind: upload
+  chunks: 2000
+
+model:
+  credit: discrete
+
+seeds: [1]

@@ -1,0 +1,8 @@
+# written by a run (go run ./cmd/beesim run); "go run ./cmd/beesim clean" removes the first three
+/.build/
+/*/versions/
+/*/version_*_gen.go
+/results/
+
+# scenarios that are not for the public repository
+/scenarios/private/

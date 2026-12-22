@@ -1,0 +1,35 @@
+# A rollout: 800 of the 1,000 nodes of the current release run the candidate.
+# Everything else is the same as in pushsync-rollout-baseline.yaml. The node
+# groups are in the same order, and "upgraded" comes right after "current":
+# every node then has the same address and the same peers in the two files,
+# and a difference between the results comes from the Bee version only.
+simulator: pushsync
+about: 800 of 1,000 nodes on the candidate, next to v2.8.5 and v2.8.4
+
+bee:
+  candidate: master        # or: go run ./cmd/beesim run -candidate <ref or folder> ...
+  other:
+    v285: v2.8.5
+    v284: v2.8.4
+
+network:
+  radius: 8
+  origin:
+    version: v285          # the origin counts the shallow receipts: keep it the same as in the baseline
+  node-groups:
+    - {name: old, count: 100, version: v284}
+    - {name: current, count: 200, version: v285}
+    - {name: upgraded, count: 800, version: candidate}
+
+load:
+  kind: upload
+  chunks: 5000
+
+model:
+  credit: discrete
+
+stop:
+  network-time: 5m
+  same-chunk-same-node: 2000
+
+seeds: [1, 2, 3]

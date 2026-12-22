@@ -1,0 +1,25 @@
+version: "2"
+
+linters:
+  enable:
+    - errorlint
+    - misspell
+    - nolintlint
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      exclude-functions: # the tables go to the terminal
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+  exclusions:
+    paths:
+      - pushsync/versions # copies of Bee code, written by a run
+
+formatters:
+  enable:
+    - gofumpt
+  exclusions:
+    paths:
+      - pushsync/versions

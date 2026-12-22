@@ -1,0 +1,44 @@
+# The Bee versions of mainnet on 2026-12-21, in a network of the size of
+# mainnet: 88.77 % of the nodes on v2.8.5 and 6.12 % on v2.8.4. The versions
+# with less than 1 % and the clients that are not Bee (4.5 %) are left out,
+# so the two shares become 93.6 % and 6.4 % of 4,500 nodes. 10 % of the nodes
+# of each version are not reachable; that share is an assumption.
+#
+#   pushsync-mainnet-mix.yaml           the versions as above
+#   pushsync-mainnet-mix-control.yaml   the same groups, every node on the candidate
+#
+#   go run ./cmd/beesim run scenarios/pushsync-mainnet-mix.yaml
+#   go run ./cmd/beesim run scenarios/pushsync-mainnet-mix-control.yaml
+#   go run ./cmd/beesim compare scenarios/pushsync-mainnet-mix-control.yaml scenarios/pushsync-mainnet-mix.yaml
+#
+# The mix behaves well when it looks like the control. To check a later
+# version, change the counts to the shares of that day, or add
+# -candidate <ref or folder> and -o <file> to both runs.
+simulator: pushsync
+about: Mainnet size, the groups of pushsync-mainnet-mix, every node on the candidate
+
+bee:
+  candidate: v2.8.5
+  other:
+    v284: v2.8.4
+
+network:
+  radius: 10
+  node-groups:                 # the same groups, counts and order in the two files
+    - {name: current, count: 3789, version: candidate}
+    - {name: current-unreachable, count: 421, version: candidate, reachable: false}
+    - {name: previous, count: 261, version: candidate}
+    - {name: previous-unreachable, count: 29, version: candidate, reachable: false}
+
+load:
+  kind: upload
+  chunks: 26496
+
+model:
+  credit: discrete
+
+stop:
+  network-time: 10m
+  same-chunk-same-node: 2000
+
+seeds: [1, 2, 3]
