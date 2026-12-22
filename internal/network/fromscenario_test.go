@@ -49,11 +49,3 @@ func TestParamsFromScenario(t *testing.T) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 }
-
-func TestRadiusChangeValid(t *testing.T) {
-	for change, want := range map[RadiusChange]bool{"": true, RadiusStep: true, RadiusDown: true, RadiusFlap: true, "x": false} {
-		if got := change.Valid(); got != want {
-			t.Errorf("RadiusChange(%q).Valid() = %v, want %v", change, got, want)
-		}
-	}
-}

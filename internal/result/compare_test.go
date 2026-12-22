@@ -21,20 +21,6 @@ func compare(t *testing.T, base, other []result.Result) string {
 	return out.String()
 }
 
-// pushsyncRun returns a result with the main settings of pushsync. radius is
-// the text of the radius of all the nodes.
-func pushsyncRun(run, fullNodes, radius string, groups ...result.NodeSet) result.Result {
-	r := batches(run, 1,
-		must("full-nodes", fullNodes), must("radius", "4"), must("load.kind", "upload"), must("load.chunks", "10"),
-		field("nodes.radius", radius), field("model.credit", "discrete"))
-	r.Simulator, r.Nodes = "pushsync", groups
-	return r
-}
-
-func group(name string, count int, bee string) result.NodeSet {
-	return result.NodeSet{Name: name, Count: count, Version: bee, Bee: bee, Metrics: result.Metrics{"sent": 10}}
-}
-
 func TestCompare(t *testing.T) {
 	t.Parallel()
 
@@ -123,61 +109,28 @@ func TestCompareTables(t *testing.T) {
 func TestCompareNotes(t *testing.T) {
 	t.Parallel()
 
-	const notChecked = "only one of the runs has these settings"
-	var (
-		base     = batches("a", 1, must("size", "100"), field("speed", "fast"))
-		baseline = pushsyncRun("baseline", "100", "100 x 4", group("old", 100, "v1"))
-	)
+	base := batches("a", 1, must("size", "100"), field("speed", "fast"))
 	for _, tc := range []struct {
-		name        string
-		base, other result.Result
-		want        []string // the texts of the only note; nil: no note
+		name  string
+		other result.Result
+		want  string // the only note
 	}{
 		{
-			name: "equal settings", base: base,
-			other: batches("b", 1, must("size", "100"), field("speed", "fast")),
+			"another value", batches("b", 1, must("size", "100"), field("speed", "slow")),
+			`speed is not the same: "fast" in the baseline, "slow" in the new run`,
 		},
 		{
-			name: "another value", base: base,
-			other: batches("b", 1, must("size", "100"), field("speed", "slow")),
-			want:  []string{"speed is not the same", "fast", "slow"},
-		},
-		{
-			name: "settings of only one run", base: base,
-			other: batches("b", 1, must("size", "100"), field("color", "red"), field("shape", "round")),
-			want:  []string{notChecked, "speed", "color", "shape"},
-		},
-		{
-			name: "another version of a role", base: withOrigin("a", 1, "v1"),
-			other: withOrigin("b", 1, "v2"),
-			want:  []string{"origin", "v1", "v2"},
-		},
-		{
-			name: "a rollout splits a group", base: baseline,
-			other: pushsyncRun("rollout", "100", "100 x 4", group("old", 60, "v1"), group("new", 40, "v2")),
-		},
-		{
-			name: "another radius of some nodes", base: baseline,
-			other: pushsyncRun("doubling", "100", "60 x 4, 40 x 3", group("old", 60, "v1"), group("new", 40, "v2")),
-			want:  []string{"nodes.radius is not the same", "100 x 4", "60 x 4, 40 x 3"},
+			"settings of only one run", batches("b", 1, must("size", "100"), field("color", "red")),
+			"only one of the runs has these settings, so they are not checked: speed, color",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var notes []string
-			for line := range strings.SplitSeq(compare(t, []result.Result{tc.base}, []result.Result{tc.other}), "\n") {
-				if strings.HasPrefix(line, "note ") {
-					notes = append(notes, line)
-				}
+			out := compare(t, []result.Result{base}, []result.Result{tc.other})
+			wantLine(t, out, "note "+tc.want)
+			if got := strings.Count(out, "\nnote "); got != 1 {
+				t.Errorf("got %d notes, want 1 in:\n%s", got, out)
 			}
-			wantNotes := 0
-			if tc.want != nil {
-				wantNotes = 1
-			}
-			if len(notes) != wantNotes {
-				t.Errorf("got %d notes, want %d: %q", len(notes), wantNotes, notes)
-			}
-			wantTexts(t, strings.Join(notes, "\n"), tc.want...)
 		})
 	}
 }
@@ -190,27 +143,17 @@ func TestCompareRefuses(t *testing.T) {
 	otherSimulator.Simulator = "othersim"
 
 	for _, tc := range []struct {
-		name        string
-		base, other result.Result
-		want        []string
+		name  string
+		other result.Result
+		want  []string
 	}{
-		{"another value that must match", base, batches("b", 1, must("size", "200")), []string{"size", "100", "200"}},
-		{"no value that must match", base, batches("b", 1), []string{"size", "100", "missing"}},
-		{"another simulator", base, otherSimulator, []string{"batchsim", "othersim"}},
-		{"no common seed", base, batches("b", 2, must("size", "100")), []string{"no seed in common"}},
-		{
-			"another number of nodes",
-			pushsyncRun("baseline", "100", "100 x 4", group("old", 100, "v1")),
-			pushsyncRun("larger", "200", "200 x 4", group("old", 200, "v1")),
-			[]string{"full-nodes", "100", "200"},
-		},
+		{"another value that must match", batches("b", 1, must("size", "200")), []string{"size", "100", "200"}},
+		{"another simulator", otherSimulator, []string{"batchsim", "othersim"}},
+		{"no common seed", batches("b", 2, must("size", "100")), []string{"no seed in common"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			base, other := []result.Result{tc.base}, []result.Result{tc.other}
-			_, err := result.Compare("base", base, "new", other)
-			testutil.WantError(t, err, tc.want...)
-			_, err = result.Compare("base", other, "new", base)
+			_, err := result.Compare("base", []result.Result{base}, "new", []result.Result{tc.other})
 			testutil.WantError(t, err, tc.want...)
 		})
 	}

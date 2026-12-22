@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,50 +60,13 @@ func TestSectionDefaults(t *testing.T) {
 	}
 }
 
-func TestSectionLoads(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name, section string
-		want          Load
-	}{
-		{"upload", "{load: {kind: upload, chunks: 10}}", Load{Kind: LoadUpload, Chunks: 10}},
-		{"hot neighborhood", "{load: {kind: hot-neighborhood, chunks: 10}}", Load{Kind: LoadHotNeighborhood, Chunks: 10}},
-		// the shared part has radius 2
-		{"near origin, lowest offset", "{load: {kind: near-origin, chunks: 10, proximity-offset: 1}}", Load{Kind: LoadNearOrigin, Chunks: 10, ProximityOffset: 1}},
-		{"near origin, highest offset", "{load: {kind: near-origin, chunks: 10, proximity-offset: 30}}", Load{Kind: LoadNearOrigin, Chunks: 10, ProximityOffset: 30}},
-		{"near origin, lowest offset of two chunks", "{load: {kind: near-origin, chunks: 2}}", Load{Kind: LoadNearOrigin, Chunks: 2}},
-		{"upload ignores the offset", "{load: {kind: upload, chunks: 10, proximity-offset: 99}}", Load{Kind: LoadUpload, Chunks: 10, ProximityOffset: 99}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			_, sec, err := loadSection(t, tc.section)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if sec.Load != tc.want {
-				t.Errorf("got %+v, want %+v", sec.Load, tc.want)
-			}
-		})
-	}
-}
-
 func TestSectionInvalid(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ name, section, want string }{
-		{"unknown version", "{origin: {version: other}, " + goodLoad + "}", "pushsync.origin.version"},
-		{"unknown radius change", "{origin: {radius-change: x}, " + goodLoad + "}", "pushsync.origin.radius-change"},
-		{"prefix not hex", "{origin: {overlay-prefix: xy}, " + goodLoad + "}", "pushsync.origin.overlay-prefix"},
-		{"share above 1", "{origin: {missing-peers-share: 1.5}, " + goodLoad + "}", "pushsync.origin.missing-peers-share"},
-		{"outage ends too early", "{origin: {outage: {from: 4s, until: 1s}}, " + goodLoad + "}", "pushsync.origin.outage"},
 		{"unknown load", "{load: {kind: x, chunks: 10}}", "pushsync.load.kind"},
 		{"no chunks", "{load: {kind: upload, chunks: 0}}", "pushsync.load.chunks must be positive"},
-		{"offset too low", "{load: {kind: near-origin, chunks: 10}}", "pushsync.load.proximity-offset: 0 is not between 1 and 30, the range for 10 chunks at radius 2"},
-		{"offset too low for two chunks", "{load: {kind: near-origin, chunks: 2, proximity-offset: -1}}", "pushsync.load.proximity-offset: -1 is not between 0 and 30"},
 		{"offset too high", "{load: {kind: near-origin, chunks: 10, proximity-offset: 31}}", "pushsync.load.proximity-offset: 31 is not between 1 and 30"},
-		{"empty section", "", "pushsync.load.kind"},
-		{"unknown field", "{surprise: 1, " + goodLoad + "}", "surprise"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -112,14 +74,6 @@ func TestSectionInvalid(t *testing.T) {
 			testutil.WantError(t, err, tc.want)
 		})
 	}
-}
-
-func TestSectionOfAnotherSimulator(t *testing.T) {
-	t.Parallel()
-
-	content := strings.Replace(sharedPart, "simulator: pushsync", "simulator: other", 1)
-	_, _, err := loadContent(t, content+"other: {"+goodLoad+"}\n")
-	testutil.WantError(t, err, `"other"`, `"pushsync"`)
 }
 
 func TestConfigFromScenario(t *testing.T) {

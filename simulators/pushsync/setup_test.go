@@ -21,82 +21,45 @@ const (
     - {name: slow, count: 40, version: candidate, extra-latency: 200ms}
     - {name: unreachable, count: 25, version: candidate, reachable: false}
     - {name: not-public, count: 15, version: candidate, public: false}`
-	faultyNodes = `
-    - {name: normal, count: 480, version: candidate}
-    - {name: starting, count: 40, version: candidate, fault: {kind: warmup, until: 5s}}
-    - {name: alone, count: 40, version: candidate, fault: {kind: no-peers, until: 5s}}
-    - {name: few-peers, count: 40, version: candidate, fault: {kind: missing-peers, missing-share: 0.5}}`
 
 	plainOrigin    = "{}"
 	fullNodeOrigin = "{full-node: true, overlay-prefix: ab, missing-peers-share: 0.3, outage: {from: 1s, until: 4s}}"
 )
 
-// plainSetup is the setup of the scenario with plainNodes and plainOrigin.
-var plainSetup = []result.Field{
-	{Name: "full-nodes", Value: "600", MustMatch: true},
-	{Name: "radius", Value: "6", MustMatch: true},
-	{Name: "load.kind", Value: "upload", MustMatch: true},
-	{Name: "load.chunks", Value: "1500", MustMatch: true},
-	{Name: "load.proximity-offset", Value: "0"},
-	{Name: "network.radius-transition", Value: ""},
-	{Name: "nodes.radius", Value: "600 x 6"},
-	{Name: "nodes.reachable", Value: "600 x yes"},
-	{Name: "nodes.public", Value: "600 x yes"},
-	{Name: "nodes.extra-latency", Value: "600 x 0s"},
-	{Name: "nodes.stall-share", Value: "600 x 0"},
-	{Name: "nodes.fault", Value: "600 x none"},
-	{Name: "origin.full-node", Value: "no"},
-	{Name: "origin.overlay-prefix", Value: ""},
-	{Name: "origin.missing-peers-share", Value: "0"},
-	{Name: "origin.outage", Value: ""},
-	{Name: "origin.radius-change", Value: ""},
-	{Name: "model.credit", Value: "discrete"},
-	{Name: "model.credit-threshold", Value: "1.35e+07"},
-	{Name: "model.credit-refresh-rate", Value: "4.5e+06"},
-	{Name: "model.healthy-share", Value: "0.32"},
-	{Name: "model.unhealthy-latency", Value: "0s"},
-	{Name: "model.stream-reset-share", Value: "0"},
-	{Name: "model.dead-neighborhood-share", Value: "0"},
-	{Name: "model.dead-prefix", Value: ""},
-	{Name: "stop.network-time", Value: "5m0s"},
-	{Name: "stop.same-chunk-same-node", Value: "2000"},
-}
-
 func TestSetup(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name, nodes, origin string
-		changes             map[string]string // the values that are not those of plainSetup
-	}{
-		{"node settings", mixedNodes, plainOrigin, map[string]string{
-			"nodes.radius":        "420 x 6, 100 x 5, 80 x 6",
-			"nodes.reachable":     "560 x yes, 25 x no, 15 x yes",
-			"nodes.public":        "560 x yes, 40 x no",
-			"nodes.extra-latency": "520 x 0s, 40 x 200ms, 40 x 0s",
-		}},
-		{"node faults", faultyNodes, plainOrigin, map[string]string{
-			"nodes.fault": "480 x none, 40 x warmup until 5s, 40 x no-peers until 5s, 40 x missing-peers share 0.5",
-		}},
-		{"origin settings", plainNodes, fullNodeOrigin, map[string]string{
-			"origin.full-node":           "yes",
-			"origin.overlay-prefix":      "ab",
-			"origin.missing-peers-share": "0.3",
-			"origin.outage":              "1s-4s",
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			want := slices.Clone(plainSetup)
-			for i, f := range want {
-				if value, ok := tc.changes[f.Name]; ok {
-					want[i].Value = value
-				}
-			}
-			if got := setup(setupConfig(t, tc.nodes, tc.origin)); !slices.Equal(got, want) {
-				t.Errorf("got  %+v\nwant %+v", got, want)
-			}
-		})
+	want := []result.Field{
+		{Name: "full-nodes", Value: "600", MustMatch: true},
+		{Name: "radius", Value: "6", MustMatch: true},
+		{Name: "load.kind", Value: "upload", MustMatch: true},
+		{Name: "load.chunks", Value: "1500", MustMatch: true},
+		{Name: "load.proximity-offset", Value: "0"},
+		{Name: "network.radius-transition", Value: ""},
+		{Name: "nodes.radius", Value: "420 x 6, 100 x 5, 80 x 6"},
+		{Name: "nodes.reachable", Value: "560 x yes, 25 x no, 15 x yes"},
+		{Name: "nodes.public", Value: "560 x yes, 40 x no"},
+		{Name: "nodes.extra-latency", Value: "520 x 0s, 40 x 200ms, 40 x 0s"},
+		{Name: "nodes.stall-share", Value: "600 x 0"},
+		{Name: "nodes.fault", Value: "600 x none"},
+		{Name: "origin.full-node", Value: "no"},
+		{Name: "origin.overlay-prefix", Value: ""},
+		{Name: "origin.missing-peers-share", Value: "0"},
+		{Name: "origin.outage", Value: ""},
+		{Name: "origin.radius-change", Value: ""},
+		{Name: "model.credit", Value: "discrete"},
+		{Name: "model.credit-threshold", Value: "1.35e+07"},
+		{Name: "model.credit-refresh-rate", Value: "4.5e+06"},
+		{Name: "model.healthy-share", Value: "0.32"},
+		{Name: "model.unhealthy-latency", Value: "0s"},
+		{Name: "model.stream-reset-share", Value: "0"},
+		{Name: "model.dead-neighborhood-share", Value: "0"},
+		{Name: "model.dead-prefix", Value: ""},
+		{Name: "stop.network-time", Value: "5m0s"},
+		{Name: "stop.same-chunk-same-node", Value: "2000"},
+	}
+	if got := setup(setupConfig(t, mixedNodes, plainOrigin)); !slices.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 }
 

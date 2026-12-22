@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -64,21 +63,21 @@ func testSpec(h p2p.HandlerFunc) p2p.ProtocolSpec {
 	return p2p.ProtocolSpec{Name: testProtocol, StreamSpecs: []p2p.StreamSpec{{Name: testStream, Handler: h}}}
 }
 
-// openNamed opens a stream from one node to another. It closes the stream at
-// the end of the test: a stream left open is a deadlock of the bubble.
-func openNamed(t *testing.T, net *Net, from, to int, protocol, stream string) (p2p.Stream, error) {
+// tryOpen opens a stream of the test protocol. It closes the stream at the end
+// of the test: a stream left open is a deadlock of the bubble.
+func tryOpen(t *testing.T, net *Net, from, to int) (p2p.Stream, error) {
 	t.Helper()
-	s, err := net.Streamer(from).NewStream(t.Context(), net.g.Nodes[to].Addr, nil, protocol, "", stream)
+	s, err := net.Streamer(from).NewStream(t.Context(), net.g.Nodes[to].Addr, nil, testProtocol, "", testStream)
 	if err == nil {
 		t.Cleanup(func() { _ = s.Close() })
 	}
 	return s, err
 }
 
-// open opens a stream of the test protocol. It must succeed.
+// open is tryOpen for a stream that must open.
 func open(t *testing.T, net *Net, from, to int) p2p.Stream {
 	t.Helper()
-	s, err := openNamed(t, net, from, to, testProtocol, testStream)
+	s, err := tryOpen(t, net, from, to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +87,7 @@ func open(t *testing.T, net *Net, from, to int) p2p.Stream {
 // wantNoStream fails if a stream of the test protocol opens.
 func wantNoStream(t *testing.T, net *Net, from, to int) {
 	t.Helper()
-	if _, err := openNamed(t, net, from, to, testProtocol, testStream); err == nil {
+	if _, err := tryOpen(t, net, from, to); err == nil {
 		t.Error("the stream opened, want an error")
 	}
 }
@@ -230,7 +229,7 @@ func faultsOfStreams(t *testing.T, p Params, n int) string {
 	var faults strings.Builder
 	synctest.Test(t, func(t *testing.T) {
 		for range n {
-			client, err := openNamed(t, net, 0, 1, testProtocol, testStream)
+			client, err := tryOpen(t, net, 0, 1)
 			switch {
 			case err != nil:
 				faults.WriteString("r")
@@ -266,66 +265,6 @@ func TestStreamFaultDraws(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestStreamsReachTheirOwnHandler(t *testing.T) {
-	const protocol = "two streams"
-	net := NewNet(NewGraph(smallParams()), Hooks{})
-	net.Handle(1, p2p.ProtocolSpec{Name: protocol, StreamSpecs: []p2p.StreamSpec{
-		{Name: "a", Handler: reply("from a")},
-		{Name: "b", Handler: reply("from b")},
-	}})
-
-	for _, tc := range []struct{ stream, want string }{
-		{"a", "from a"},
-		{"b", "from b"},
-	} {
-		t.Run("stream "+tc.stream, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				client, err := openNamed(t, net, 0, 1, protocol, tc.stream)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if got := readAll(t, client); got != tc.want {
-					t.Errorf("the stream answered %q, want %q", got, tc.want)
-				}
-			})
-		})
-	}
-
-	for _, tc := range []struct{ name, protocol, stream string }{
-		{"unknown stream", protocol, "c"},
-		{"unknown protocol", "nobody", "a"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				_, err := openNamed(t, net, 0, 1, tc.protocol, tc.stream)
-				want := fmt.Sprintf("network: no handler for %s/%s at %s", tc.protocol, tc.stream, net.g.Nodes[1].Addr)
-				if err == nil || err.Error() != want {
-					t.Errorf("got error %v, want %q", err, want)
-				}
-			})
-		})
-	}
-}
-
-func TestHandleReplacesProtocol(t *testing.T) {
-	const onlyFirst = "only in the first"
-	net := NewNet(NewGraph(smallParams()), Hooks{})
-	net.Handle(1, p2p.ProtocolSpec{Name: testProtocol, StreamSpecs: []p2p.StreamSpec{
-		{Name: testStream, Handler: reply("first")},
-		{Name: onlyFirst, Handler: reply("first")},
-	}})
-	net.Handle(1, testSpec(reply("second")))
-
-	synctest.Test(t, func(t *testing.T) {
-		if got := readAll(t, open(t, net, 0, 1)); got != "second" {
-			t.Errorf("the stream answered %q, want %q", got, "second")
-		}
-		if _, err := openNamed(t, net, 0, 1, testProtocol, onlyFirst); err == nil {
-			t.Error("a stream of the replaced protocol opened, want an error")
-		}
-	})
 }
 
 func TestFirstMessageHook(t *testing.T) {

@@ -27,19 +27,6 @@ func writeFile(t *testing.T, texts ...string) string {
 	return path
 }
 
-// loadLine returns the result of a file with one line.
-func loadLine(t *testing.T, text string) result.Result {
-	t.Helper()
-	rows, err := result.Load(writeFile(t, text))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 1 {
-		t.Fatalf("got %d results, want 1", len(rows))
-	}
-	return rows[0]
-}
-
 // batches returns a result of a made-up simulator that has no set of nodes
 // with a role and does its work in batches.
 func batches(run string, seed int64, setup ...result.Field) result.Result {

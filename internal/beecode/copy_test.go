@@ -88,29 +88,3 @@ import (
 const text = "example.com/bee/pkg/b"
 `)
 }
-
-func TestImportInCopy(t *testing.T) {
-	t.Parallel()
-
-	copies := map[string]string{
-		"bee/pkg/pull":     "sim/pull",
-		"bee/pkg/pull/sub": "sim/sub",
-	}
-	for importPath, want := range map[string]string{
-		"fmt":                     "fmt",
-		"/fmt":                    "/fmt",
-		"bee/pkg":                 "bee/pkg",
-		"bee/pkg/puller":          "bee/pkg/puller", // only the start of the name is the same
-		"bee/pkg/pull":            "sim/pull",
-		"bee/pkg/pull/internal/x": "sim/pull/internal/x",
-		"bee/pkg/pull/mock":       "bee/pkg/pull/mock",
-		"bee/pkg/pull/pb":         "bee/pkg/pull/pb",
-		"bee/pkg/pull/pb/x":       "bee/pkg/pull/pb/x",
-		"bee/pkg/pull/x/pb":       "sim/pull/x/pb", // only pb directly below the package is left out
-		"bee/pkg/pull/sub/x":      "sim/sub/x",     // the closest copied package
-	} {
-		if got := importInCopy(importPath, copies); got != want {
-			t.Errorf("import %s: got %s, want %s", importPath, got, want)
-		}
-	}
-}

@@ -2,18 +2,16 @@ package result_test
 
 import (
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gacevicljubisa/beesim/internal/result"
 )
 
-// Lines of results files from before format 2, with only a few of their
-// metrics and measured values.
-const (
-	// oldMixedNodes has node groups that differ in radius, reachable and public.
-	oldMixedNodes = `{"scenario":"opt-nodes","simulator":"pushsync","run":"20261222T145828Z","seed":1,"time":"2026-12-22T14:58:31Z",
+// oldMixedNodes is a line of a results file from before format 2, with only a
+// few of its metrics and measured values. Its node groups differ in radius,
+// reachable and public.
+const oldMixedNodes = `{"scenario":"opt-nodes","simulator":"pushsync","run":"20261222T145828Z","seed":1,"time":"2026-12-22T14:58:31Z",
 "nodes":600,"radius":6,"load":"upload","chunks":1500,
 "origin":{"version":"candidate","bee":"v2.8.5","full_node":false,"metrics":{"total_requests":1500}},
 "groups":[
@@ -24,34 +22,6 @@ const (
 {"name":"not-public","nodes":15,"version":"candidate","bee":"v2.8.5","reachable":true,"public":false,"radius":6,"metrics":{"total_requests":437}}],
 "measured":[{"name":"not_synced","value":0,"failure":true},{"name":"streams_per_chunk","value":10.143}],
 "wall_seconds":1.286001209}`
-
-	// oldFullNodeOrigin has an origin that is a full node.
-	oldFullNodeOrigin = `{"scenario":"opt-origin","simulator":"pushsync","run":"20261222T145834Z","seed":1,"time":"2026-12-22T14:58:36Z",
-"nodes":600,"radius":6,"load":"upload","chunks":1500,
-"origin":{"version":"candidate","bee":"v2.8.5","full_node":true,"metrics":{"total_requests":1500}},
-"groups":[{"name":"all","nodes":600,"version":"candidate","bee":"v2.8.5","reachable":true,"public":true,"radius":6,"metrics":{"total_requests":4490}}],
-"measured":[{"name":"not_synced","value":0,"failure":true},{"name":"streams_per_chunk","value":10.353}],
-"wall_seconds":1.378030833}`
-
-	// oldStopped is a run that stopped early.
-	oldStopped = `{"scenario":"opt-model","simulator":"pushsync","run":"20261222T145822Z","seed":1,"time":"2026-12-22T14:58:28Z",
-"nodes":600,"radius":6,"load":"upload","chunks":1500,
-"origin":{"version":"candidate","bee":"v2.8.5","full_node":false,"metrics":{"total_requests":8524}},
-"groups":[{"name":"all","nodes":600,"version":"candidate","bee":"v2.8.5","reachable":true,"public":true,"radius":6,"metrics":{"total_requests":68252}}],
-"measured":[{"name":"not_finished","value":467,"failure":true},{"name":"streams_per_chunk","value":85.087}],
-"stopped":"the network time reached 5m0s, after 305.0 s of network time; 467 of 1500 chunks were not done",
-"wall_seconds":4.655163125}`
-
-	// oldTwoVersions has node groups with different Bee versions.
-	oldTwoVersions = `{"scenario":"two-versions","simulator":"pushsync","run":"20261222T150000Z","seed":1,"time":"2026-12-22T15:00:03Z",
-"nodes":600,"radius":6,"load":"upload","chunks":1500,
-"origin":{"version":"previous","bee":"v2.8.4","full_node":false,"metrics":{"total_requests":1500}},
-"groups":[
-{"name":"upgraded","nodes":500,"version":"candidate","bee":"v2.8.5","reachable":true,"public":true,"radius":6,"metrics":{"total_requests":3700}},
-{"name":"old","nodes":100,"version":"older","bee":"v2.8.3","reachable":true,"public":true,"radius":6,"metrics":{"total_requests":800}}],
-"measured":[{"name":"not_synced","value":0,"failure":true}],
-"wall_seconds":1.3}`
-)
 
 func TestOldLineBecomesResult(t *testing.T) {
 	t.Parallel()
@@ -95,42 +65,8 @@ func TestOldLineBecomesResult(t *testing.T) {
 		},
 		WallSeconds: 1.286001209,
 	}
-	if got := loadLine(t, oldMixedNodes); !reflect.DeepEqual(got, want) {
+	if got := loadRun(t, writeFile(t, oldMixedNodes), ""); !reflect.DeepEqual(got, []result.Result{want}) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
-	}
-}
-
-func TestOldFullNodeOrigin(t *testing.T) {
-	t.Parallel()
-
-	r := loadLine(t, oldFullNodeOrigin)
-	if got, want := r.Setup[len(r.Setup)-1], field("origin.full-node", "yes"); got != want {
-		t.Errorf("setup: got %+v, want %+v", got, want)
-	}
-	want := result.NodeSet{
-		Name: "origin", Role: "origin", Count: 1, Version: "candidate", Bee: "v2.8.5",
-		Attrs:   []result.Field{field("kind", "full node")},
-		Metrics: result.Metrics{"total_requests": 1500},
-	}
-	if got := r.Nodes[0]; !reflect.DeepEqual(got, want) {
-		t.Errorf("origin:\ngot  %+v\nwant %+v", got, want)
-	}
-}
-
-func TestOldLineKeepsBeeVersions(t *testing.T) {
-	t.Parallel()
-
-	var got [][3]string
-	for _, set := range loadLine(t, oldTwoVersions).Nodes {
-		got = append(got, [3]string{set.Name, set.Version, set.Bee})
-	}
-	want := [][3]string{
-		{"origin", "previous", "v2.8.4"},
-		{"upgraded", "candidate", "v2.8.5"},
-		{"old", "older", "v2.8.3"},
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
 

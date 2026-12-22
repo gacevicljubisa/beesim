@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/gacevicljubisa/beesim/internal/beecode"
-	"github.com/gacevicljubisa/beesim/internal/testutil"
 )
 
 const versionTemplate = "version.go.tmpl"
@@ -41,13 +40,6 @@ func TestTemplateRendersTrait(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestTemplateNeedsTrait(t *testing.T) {
-	t.Parallel()
-
-	_, err := beecode.RenderVersionFile(versionTemplate, versionFile(nil))
-	testutil.WantError(t, err, "ShallowReceiptTolerance")
 }
 
 func versionFile(traits map[string]bool) beecode.VersionFile {

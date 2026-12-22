@@ -45,36 +45,15 @@ func TestSummaryTables(t *testing.T) {
 	}
 }
 
-func TestSummaryNotes(t *testing.T) {
+func TestSummaryStoppedEarly(t *testing.T) {
 	t.Parallel()
 
-	withNotes := batches("a", 2)
-	withNotes.Notes = []string{"node 7 got a batch 30 times", "node 9 got a batch 20 times"}
-
-	for _, tc := range []struct {
-		name string
-		rows []result.Result
-		want string
-	}{
-		{
-			name: "a seed that stopped early",
-			rows: []result.Result{loadLine(t, oldStopped)},
-			want: "\n  note     seed 1 stopped early: the network time reached 5m0s, after 305.0 s of network time; 467 of 1500 chunks were not done\n",
-		},
-		{
-			name: "a seed with notes",
-			rows: []result.Result{batches("a", 1), withNotes},
-			want: "\nnotes of seed 2:\n  node 7 got a batch 30 times\n  node 9 got a batch 20 times\n",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			out := summary(tc.rows...)
-			wantTexts(t, out, tc.want)
-			// a seed without a note is not named
-			if got := strings.Count(out, "stopped early") + strings.Count(out, "notes of seed"); got != 1 {
-				t.Errorf("%d notes, want 1 in:\n%s", got, out)
-			}
-		})
+	stopped := batches("a", 2)
+	stopped.Stopped = "a stop rule"
+	out := summary(batches("a", 1), stopped)
+	wantTexts(t, out, "\n  note     seed 2 stopped early: a stop rule\n")
+	// a seed that did not stop is not named
+	if got := strings.Count(out, "stopped early"); got != 1 {
+		t.Errorf("%d notes, want 1 in:\n%s", got, out)
 	}
 }

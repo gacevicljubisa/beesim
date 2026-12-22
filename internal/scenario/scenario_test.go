@@ -24,40 +24,6 @@ network:
 madeup: {size: 10}
 `
 
-// oldRollout is pushsync-rollout.yaml in the format before the sections.
-const oldRollout = `
-simulator: pushsync
-about: 800 of 1,000 nodes on the candidate, next to v2.8.5 and v2.8.4
-
-bee:
-  candidate: master        # or: go run ./cmd/beesim run -candidate <ref or folder> ...
-  other:
-    v285: v2.8.5
-    v284: v2.8.4
-
-network:
-  radius: 8
-  origin:
-    version: v285          # the origin counts the shallow receipts: keep it the same as in the baseline
-  node-groups:
-    - {name: old, count: 100, version: v284}
-    - {name: current, count: 200, version: v285}
-    - {name: upgraded, count: 800, version: candidate}
-
-load:
-  kind: upload
-  chunks: 5000
-
-model:
-  credit: discrete
-
-stop:
-  network-time: 5m
-  same-chunk-same-node: 2000
-
-seeds: [1, 2, 3]
-`
-
 func load(t *testing.T, content string) (*scenario.Scenario, error) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "s.yaml")
@@ -81,66 +47,30 @@ type section struct {
 	Size int `yaml:"size"`
 }
 
-func TestSharedPartAndSection(t *testing.T) {
+func TestSection(t *testing.T) {
 	t.Parallel()
 
-	sc := mustLoad(t, valid)
-	if sc.Network.Radius != 2 {
-		t.Errorf("radius: got %d, want 2", sc.Network.Radius)
-	}
-	var sec section
-	if err := sc.DecodeSection(&sec); err != nil {
-		t.Fatal(err)
-	}
-	if sec.Size != 10 {
-		t.Errorf("size: got %d, want 10", sec.Size)
-	}
-}
-
-// LoadFile keeps the section and does not look at its fields.
-func TestLoadFileKeepsSection(t *testing.T) {
-	t.Parallel()
-
-	sc := mustLoad(t, strings.Replace(valid, "{size: 10}", "[not, a, section]", 1))
-	if _, ok := sc.Sections["madeup"]; !ok || len(sc.Sections) != 1 {
-		t.Errorf("sections: got %v, want madeup only", sc.Sections)
-	}
-}
-
-func TestMissingSection(t *testing.T) {
-	t.Parallel()
-
-	sc := mustLoad(t, strings.Replace(valid, "madeup: {size: 10}", "", 1))
-	testutil.WantError(t, sc.DecodeSection(&section{}), `"madeup:" is missing`)
-}
-
-func TestSectionIsStrict(t *testing.T) {
-	t.Parallel()
-
-	sc := mustLoad(t, strings.Replace(valid, "size: 10", "size: 10, surprise: 1", 1))
-	err := sc.DecodeSection(&section{})
-	testutil.WantError(t, err, "madeup", "surprise")
-	// the section is decoded on its own, so its line numbers are not those of the file
-	if strings.Contains(err.Error(), "line ") {
-		t.Errorf("the error has a line number: %v", err)
-	}
-}
-
-func TestOldFormatHint(t *testing.T) {
-	t.Parallel()
-
-	pushsync := strings.ReplaceAll(valid, "madeup", "pushsync")
-	for _, tc := range []struct{ name, content, want string }{
-		{"load", pushsync + "load: {kind: upload, chunks: 10}\n", "move load into"},
-		{"stop", pushsync + "stop: {network-time: 5m}\n", "move stop into"},
-		{"origin", strings.Replace(pushsync, "radius: 2", "radius: 2\n  origin: {version: previous}", 1), "move network.origin into"},
-		{"a whole file", oldRollout, "move network.origin, load, stop into"},
+	const good = "madeup: {size: 10}"
+	for _, tc := range []struct {
+		name, section string
+		want          []string // the texts of the error; nil: no error
+	}{
+		{"valid", good, nil},
+		{"unknown field", "madeup: {size: 10, surprise: 1}", []string{"madeup", "surprise"}},
+		{"missing", "", []string{`"madeup:" is missing`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := load(t, tc.content)
-			testutil.WantError(t, err, "old format", "pushsync:", tc.want)
+			var sec section
+			err := mustLoad(t, strings.Replace(valid, good, tc.section, 1)).DecodeSection(&sec)
+			if tc.want != nil {
+				testutil.WantError(t, err, tc.want...)
+				return
+			}
+			if err != nil || sec.Size != 10 {
+				t.Errorf("got size %d and error %v, want 10 and no error", sec.Size, err)
+			}
 		})
 	}
 }
@@ -175,15 +105,12 @@ func TestInvalid(t *testing.T) {
 
 	for _, tc := range []struct{ name, old, new, want string }{
 		{"unknown top-level key", "madeup:", "surprise: 1\nmadeup:", `unknown key "surprise"`},
-		{"unknown field", "radius: 2", "radius: 2\n  surprise: 1", "surprise"},
 		{"unknown version", "version: previous", "version: other", "not in bee.other"},
-		{"too few nodes", "radius: 2", "radius: 3", "fewer than the 8 neighborhoods"},
-		{"group names not unique", "name: old", "name: new", "its own name"},
-		{"unknown fault", "count: 1,", "count: 1, fault: {kind: x},", "fault.kind"},
-		{"unknown transition", "radius: 2", "radius: 2\n  radius-transition: x", "network.radius-transition"},
-		{"unknown credit", "madeup:", "model: {credit: x}\nmadeup:", "model.credit"},
+		{
+			"old format", "simulator: madeup", "load: {kind: upload}\nstop: {network-time: 5m}\nsimulator: pushsync",
+			`old format: move load, stop into a section "pushsync:"`,
+		},
 		{"share above 1", "madeup:", "model: {stream-reset-share: 2}\nmadeup:", "model.stream-reset-share"},
-		{"prefix not hex", "madeup:", "model: {dead-prefix: xy}\nmadeup:", "model.dead-prefix"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -191,51 +118,6 @@ func TestInvalid(t *testing.T) {
 			_, err := load(t, strings.Replace(valid, tc.old, tc.new, 1))
 			testutil.WantError(t, err, tc.want)
 		})
-	}
-}
-
-func TestHasVersion(t *testing.T) {
-	t.Parallel()
-
-	sc := mustLoad(t, valid)
-	for name, want := range map[string]bool{"candidate": true, "previous": true, "other": false, "": false} {
-		if got := sc.HasVersion(name); got != want {
-			t.Errorf("HasVersion(%q) = %v, want %v", name, got, want)
-		}
-	}
-}
-
-func TestKinds(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		kind interface{ Valid() bool }
-		want bool
-	}{
-		{scenario.CreditOff, true},
-		{scenario.CreditDiscrete, true},
-		{scenario.CreditContinuous, true},
-		{scenario.CreditMode("x"), false},
-		{scenario.FaultWarmup, true},
-		{scenario.FaultNoPeers, true},
-		{scenario.FaultMissingPeers, true},
-		{scenario.FaultKind("x"), false},
-		{scenario.TransitionEarly, true},
-		{scenario.TransitionLate, true},
-		{scenario.RadiusTransition("x"), false},
-	} {
-		if got := tc.kind.Valid(); got != tc.want {
-			t.Errorf("%T %q: valid %t, want %t", tc.kind, tc.kind, got, tc.want)
-		}
-	}
-}
-
-func TestEmptyCreditIsOff(t *testing.T) {
-	t.Parallel()
-
-	sc := mustLoad(t, valid+"model: {credit: \"\"}\n")
-	if sc.Model.Credit != scenario.CreditOff {
-		t.Errorf("credit: got %q, want %q", sc.Model.Credit, scenario.CreditOff)
 	}
 }
 

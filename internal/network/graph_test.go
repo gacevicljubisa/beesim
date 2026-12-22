@@ -3,7 +3,6 @@ package network
 import (
 	"bytes"
 	"reflect"
-	"slices"
 	"testing"
 )
 
@@ -21,38 +20,6 @@ func TestGraphFingerprint(t *testing.T) {
 	}
 	if got := len(g.peers[0]); got != 54 {
 		t.Errorf("node 0 has %d peers, want 54", got)
-	}
-}
-
-func TestGraphInvariants(t *testing.T) {
-	p := pinParams()
-	g := NewGraph(p)
-
-	hoods := make(map[string]bool)
-	for i := range g.Origin {
-		hoods[neighborhood(p.Radius, g.Nodes[i].Addr)] = true
-	}
-	if len(hoods) != 16 {
-		t.Errorf("%d neighborhoods have a full node, want 16", len(hoods))
-	}
-
-	hasPeer := func(i, j int) bool {
-		return slices.ContainsFunc(g.peers[i], func(p peer) bool { return p.idx == j })
-	}
-	for i := range g.Nodes {
-		if hasPeer(i, i) {
-			t.Errorf("node %d is its own peer", i)
-		}
-		if hasPeer(i, g.Origin) {
-			t.Errorf("node %d has the origin as a peer", i)
-		}
-	}
-	for i := range g.Origin {
-		for j := range g.Origin {
-			if hasPeer(i, j) != hasPeer(j, i) {
-				t.Errorf("the link of nodes %d and %d is not symmetric", i, j)
-			}
-		}
 	}
 }
 

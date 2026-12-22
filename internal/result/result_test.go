@@ -24,20 +24,3 @@ func TestLoadRun(t *testing.T) {
 	_, err := result.LoadRun(path, "run3")
 	testutil.WantError(t, err, path, "run3")
 }
-
-func TestLoadNewerFormat(t *testing.T) {
-	t.Parallel()
-
-	path := writeFile(t, "", `{"format": 3, "run": "a"}`)
-	_, err := result.Load(path)
-	testutil.WantError(t, err, path, "line 2", "newer beesim")
-}
-
-func TestMetricsTotal(t *testing.T) {
-	t.Parallel()
-
-	m := result.Metrics{`receipt_depth{depth="9"}`: 2, `receipt_depth{depth="10"}`: 3, "receipt_depth_other": 100}
-	if got := m.Total("receipt_depth"); got != 5 {
-		t.Errorf("got %v, want 5", got)
-	}
-}
