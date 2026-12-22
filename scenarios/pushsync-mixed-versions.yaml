@@ -21,19 +21,19 @@ network:
       count: 150
       version: previous
       reachable: false     # how its peers see it; "public" (how it sees itself) follows this
-  origin:
-    full-node: false
-
-load:
-  kind: upload
-  chunks: 26496
 
 model:
   credit: discrete
   healthy-share: 0.32
 
-stop:
-  network-time: 90s
-  same-chunk-same-node: 20000
-
 seeds: [1, 2]
+
+pushsync:
+  origin:
+    full-node: false
+  load:
+    kind: upload
+    chunks: 26496
+  stop:
+    network-time: 90s
+    same-chunk-same-node: 20000

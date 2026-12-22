@@ -14,22 +14,22 @@ bee:
 
 network:
   radius: 8
-  origin:
-    version: v285          # the origin counts the shallow receipts: keep it the same as in the baseline
   node-groups:
     - {name: old, count: 100, version: v284}
     - {name: current, count: 200, version: v285}
     - {name: upgraded, count: 800, version: candidate}
 
-load:
-  kind: upload
-  chunks: 5000
-
 model:
   credit: discrete
 
-stop:
-  network-time: 5m
-  same-chunk-same-node: 2000
-
 seeds: [1, 2, 3]
+
+pushsync:
+  origin:
+    version: v285          # the origin counts the shallow receipts: keep it the same as in the baseline
+  load:
+    kind: upload
+    chunks: 5000
+  stop:
+    network-time: 5m
+    same-chunk-same-node: 2000

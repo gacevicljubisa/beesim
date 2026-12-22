@@ -1,0 +1,4 @@
+about: Only for a test. Its nodes would run two Bee packages, one imports the other
+bee-packages:
+  - pkg/pullsync
+  - pkg/puller
