@@ -1,109 +1,162 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
-	"strings"
 	"time"
 
-	"github.com/gacevicljubisa/beesim/result"
-	"github.com/gacevicljubisa/beesim/scenario"
+	"github.com/gacevicljubisa/beesim/internal/beecode"
+	"github.com/gacevicljubisa/beesim/internal/result"
+	"github.com/gacevicljubisa/beesim/internal/runenv"
+	"github.com/gacevicljubisa/beesim/internal/scenario"
 )
 
-const selfModule = "github.com/gacevicljubisa/beesim"
+// interruptWait is how long an interrupted test may take to end. After that it
+// is killed.
+const interruptWait = 10 * time.Second
+
+// errInterrupted is the error of a run that Ctrl-C ended.
+var errInterrupted = errors.New("the run was interrupted")
+
+// runOptions are the arguments of run. The paths are absolute.
+type runOptions struct {
+	scenario  string // the scenario file
+	candidate string // a Bee reference, or empty for bee.candidate of the scenario
+	results   string // the results file, or empty for the default one
+}
 
 // run runs one scenario file:
 //
-//  1. read and check the scenario
-//  2. prepare the Bee code of its versions (versions.go)
-//  3. start the simulator, a Go test, with the scenario
-//  4. print the results of the run
+//  1. read the arguments
+//  2. read and check the scenario
+//  3. prepare the Bee code of its versions (package beecode)
+//  4. start the simulator, a Go test, with the scenario
+//  5. print the results of the run
 func run(args []string) error {
-	flags := flag.NewFlagSet("run", flag.ContinueOnError)
-	candidate := flags.String("candidate", "", "the Bee code of the candidate, in place of bee.candidate of the scenario file")
-	out := flags.String("o", "", "results file (default results/<scenario name>.jsonl)")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() != 1 {
-		return errors.New("run needs one scenario file")
-	}
-	// the paths of the command line are relative to the folder of the caller
-	path, err := filepath.Abs(flags.Arg(0))
+	opts, err := parseRunArgs(args)
 	if err != nil {
 		return err
 	}
-	if *out != "" {
-		if *out, err = filepath.Abs(*out); err != nil {
-			return err
-		}
+	root, err := repoRoot()
+	if err != nil {
+		return err
 	}
-	if err := checkRef(*candidate); err != nil {
-		return fmt.Errorf("-candidate: %w", err)
+	if opts.results == "" {
+		opts.results = filepath.Join(root, defaultResults(scenario.Name(opts.scenario)))
 	}
-	if dir, ok := localDir(*candidate); ok {
-		*candidate = dir
+	sc, sim, err := loadScenario(root, opts)
+	if err != nil {
+		return err
 	}
 
-	return inRepository(func() error {
-		sc, err := scenario.LoadFile(path)
-		if err != nil {
-			return err
-		}
-		sim, ok := simulators[sc.Simulator]
-		if !ok {
-			return fmt.Errorf("no simulator %q", sc.Simulator)
-		}
-		if *candidate != "" {
-			sc.Bee.Candidate = *candidate
-		}
-		if *out == "" {
-			if *out, err = filepath.Abs(filepath.Join("results", scenario.Name(path)+".jsonl")); err != nil {
-				return err
-			}
-		}
+	fmt.Printf("preparing Bee versions of %s\n", scenario.Name(opts.scenario))
+	build, err := beecode.Prepare(root, sim, sc.Bee.Candidate, sc.Bee.Other)
+	if err != nil {
+		return fmt.Errorf("prepare Bee versions: %w", err)
+	}
 
-		fmt.Printf("preparing Bee versions of %s\n", scenario.Name(path))
-		label, err := prepare(sc, sim)
-		if err != nil {
-			return fmt.Errorf("prepare Bee versions: %w", err)
-		}
-
-		id := time.Now().UTC().Format("20060102T150405Z")
-		test := exec.Command("go", "test", "-modfile="+modFile, "./"+sc.Simulator+"/", "-run", "^TestScenario$", "-count=1", "-v", "-timeout", "3h")
-		test.Env = append(os.Environ(), "BEESIM_SCENARIO="+path, "BEESIM_RESULTS="+*out, "BEESIM_RUN="+id, "BEESIM_CANDIDATE="+label)
-		test.Stdout, test.Stderr = os.Stdout, os.Stderr
-		if err := test.Run(); err != nil {
-			return fmt.Errorf("simulator: %w", err)
-		}
-
-		rows, err := result.LoadRun(*out, id)
-		if err != nil {
-			return err
-		}
-		fmt.Println()
-		result.WriteSummary(os.Stdout, rows)
-		fmt.Printf("\nresults file: %s\n", *out)
-		return nil
-	})
+	id := time.Now().UTC().Format("20060102T150405Z")
+	if err := runSimulator(root, sim, build, opts, id); err != nil {
+		return err
+	}
+	return printSummary(opts.results, id)
 }
 
-// inRepository calls f in the root folder of the beesim repository.
-func inRepository(f func() error) error {
-	out, err := output("go", "list", "-m", "-f", "{{.Path}} {{.Dir}}")
+// parseRunArgs reads the arguments of run. A path is relative to the folder of
+// the caller.
+func parseRunArgs(args []string) (runOptions, error) {
+	var opts runOptions
+	flags := flag.NewFlagSet("run", flag.ContinueOnError)
+	flags.StringVar(&opts.candidate, "candidate", "", "the Bee code of the candidate, in place of bee.candidate of the scenario file")
+	flags.StringVar(&opts.results, "o", "", "results file (default results/<scenario name>.jsonl)")
+	if err := flags.Parse(args); err != nil {
+		return runOptions{}, err
+	}
+	if flags.NArg() != 1 {
+		return runOptions{}, errors.New("run needs one scenario file")
+	}
+
+	var err error
+	if opts.scenario, err = filepath.Abs(flags.Arg(0)); err != nil {
+		return runOptions{}, err
+	}
+	if opts.results != "" {
+		if opts.results, err = filepath.Abs(opts.results); err != nil {
+			return runOptions{}, err
+		}
+	}
+	if err := beecode.CheckRef(opts.candidate); err != nil {
+		return runOptions{}, fmt.Errorf("-candidate: %w", err)
+	}
+	if dir, ok := beecode.LocalDir(opts.candidate); ok {
+		opts.candidate = dir
+	}
+	return opts, nil
+}
+
+// loadScenario reads the scenario of a run and the description of its
+// simulator. The candidate of the options replaces the one of the file.
+func loadScenario(root string, opts runOptions) (*scenario.Scenario, *beecode.Simulator, error) {
+	sc, err := scenario.LoadFile(opts.scenario)
 	if err != nil {
-		return errors.New("run this command in the beesim repository")
+		return nil, nil, err
 	}
-	module, dir, _ := strings.Cut(strings.TrimSpace(out), " ")
-	if module != selfModule {
-		return errors.New("run this command in the beesim repository")
+	sim, err := beecode.LoadSimulator(root, sc.Simulator)
+	if err != nil {
+		return nil, nil, err
 	}
-	if err := os.Chdir(dir); err != nil {
+	if opts.candidate != "" {
+		sc.Bee.Candidate = opts.candidate
+	}
+	return sc, sim, nil
+}
+
+// runSimulator runs the Go test of the simulator, which writes the results
+// with the given run id. It returns errInterrupted when Ctrl-C ended the test.
+func runSimulator(root string, sim *beecode.Simulator, build *beecode.Build, opts runOptions, id string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	args := append([]string{"test"}, build.TestArgs()...)
+	args = append(args, "./simulators/"+sim.Name+"/", "-run", "^TestScenario$", "-count=1", "-v", "-timeout", "3h")
+	test := exec.CommandContext(ctx, "go", args...)
+	// A Ctrl-C in a terminal goes to beesim, to "go test" and to the test
+	// binary. An interrupt that is sent to the beesim process alone ends
+	// "go test", but it can leave the test binary running until its own
+	// timeout: "go test" does not pass the signal on.
+	test.Cancel = func() error { return test.Process.Signal(os.Interrupt) }
+	test.WaitDelay = interruptWait
+	test.Dir = root
+	test.Env = append(os.Environ(),
+		"GOWORK=off",
+		runenv.Scenario+"="+opts.scenario,
+		runenv.Results+"="+opts.results,
+		runenv.Run+"="+id,
+	)
+	test.Stdout, test.Stderr = os.Stdout, os.Stderr
+	err := test.Run()
+	if err != nil && ctx.Err() != nil {
+		return errInterrupted
+	}
+	if err != nil {
+		return fmt.Errorf("simulator: %w", err)
+	}
+	return nil
+}
+
+func printSummary(file, id string) error {
+	rows, err := result.LoadRun(file, id)
+	if err != nil {
 		return err
 	}
-	return f()
+	fmt.Println()
+	result.WriteSummary(os.Stdout, rows)
+	fmt.Printf("\nresults file: %s\n", file)
+	return nil
 }

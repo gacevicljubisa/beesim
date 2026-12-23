@@ -30,15 +30,15 @@ network:
     - {name: previous, count: 261, version: candidate}
     - {name: previous-unreachable, count: 29, version: candidate, reachable: false}
 
-load:
-  kind: upload
-  chunks: 26496
-
 model:
   credit: discrete
 
-stop:
-  network-time: 10m
-  same-chunk-same-node: 2000
-
 seeds: [1, 2, 3]
+
+pushsync:
+  load:
+    kind: upload
+    chunks: 26496
+  stop:
+    network-time: 10m
+    same-chunk-same-node: 2000

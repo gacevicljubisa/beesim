@@ -1,0 +1,9 @@
+about: Uploads chunks from one origin through a network of full nodes
+bee-packages:              # copied for every version of bee.other
+  - pkg/pushsync
+traits:                    # facts about the Bee code of one version
+  - name: ShallowReceiptTolerance
+    about: Bee v2.8.3 and older. pushsync.New takes the shallow receipt
+      tolerance as its last argument, and kademlia has the older ClosestPeer.
+    file: pkg/pushsync/pushsync.go
+    contains: "shallowReceiptTolerance uint8,"

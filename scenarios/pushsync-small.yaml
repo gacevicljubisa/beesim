@@ -12,11 +12,12 @@ network:
       count: 600
       version: candidate
 
-load:
-  kind: upload
-  chunks: 2000
-
 model:
   credit: discrete
 
 seeds: [1]
+
+pushsync:
+  load:
+    kind: upload
+    chunks: 2000

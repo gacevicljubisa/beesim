@@ -24,18 +24,18 @@ network:
       fault:
         kind: warmup             # warmup | no-peers | missing-peers
         until: 30s               # network time; without it the whole run
-  origin:
-    missing-peers-share: 0.5     # the origin has half of its peers below the radius
-
-load:
-  kind: upload
-  chunks: 2000
 
 model:
   credit: discrete
   stream-reset-share: 0.01       # 1 % of the streams end with an error
 
-stop:
-  network-time: 10m
-
 seeds: [1]
+
+pushsync:
+  origin:
+    missing-peers-share: 0.5     # the origin has half of its peers below the radius
+  load:
+    kind: upload
+    chunks: 2000
+  stop:
+    network-time: 10m
