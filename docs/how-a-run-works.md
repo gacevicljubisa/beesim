@@ -217,7 +217,9 @@ Every difference in the tables must be 0. Use a scenario that gives the same
 numbers each time. These scenarios do not:
 
 - a scenario with `stall-share` or `stream-reset-share`;
-- a scenario in which nodes send the same chunk to each other many times.
+- a scenario in which nodes send the same chunk to each other many times;
+- a scenario in which nodes wait for credit: the Bee metric `overdraft_refresh`
+  is above 0.
 
 For these scenarios most values differ by a few percent. The upload time and
 the small counts can differ by more.

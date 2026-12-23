@@ -3,6 +3,23 @@
 It uploads chunks from one origin through a network of full nodes. Every node
 runs the pushsync code of its Bee version.
 
+## Scenario files
+
+`go run ./cmd/beesim list` shows every file with its `about` line. The header
+of a file has its commands and says how to read its result.
+
+| File in `scenarios/` | Network | Read first |
+| --- | --- | --- |
+| `pushsync-small.yaml` | the smallest useful network, for a quick try | every value |
+| `pushsync-rollout-baseline.yaml`, `pushsync-rollout.yaml` | a network before and after a part of its nodes moves to the candidate | the `compare` of the two files |
+| `pushsync-mainnet-mix.yaml`, `pushsync-mainnet-mix-control.yaml` | the Bee versions of mainnet, and the same groups with every node on the candidate | the `compare` of the two files |
+| `pushsync-nodes-without-peers.yaml` | 5 % of the nodes cannot forward | `out_of_depth_storing`, `total_failed_send_attempts` |
+| `pushsync-network-conditions-small.yaml` | a small network with slow nodes, silent nodes, a warmup and stream resets: a check that these settings work | `not_synced` |
+
+The files of mainnet size have 4,500 nodes at radius 10 and three seeds. To
+compare two Bee versions, run a file once for each version with `-candidate` and
+`-o`, and compare the two results files.
+
 ## What is real and what is a model
 
 | Part | In the simulator |
@@ -66,6 +83,9 @@ value for each label value, for example `receipt_depth{depth="9"}`. A histogram 
 
 The metrics come from the code of the version of a node. A metric that a
 version does not have is 0 for the nodes of that version.
+
+Bee v2.8.3 to v2.8.5 export `total_outgoing_errors` and never count it, so it
+is 0 in every result.
 
 Only the metrics of pushsync exist. Kademlia and accounting are models and
 export nothing.
