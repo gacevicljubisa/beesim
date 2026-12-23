@@ -136,9 +136,9 @@ of the candidate, so the two versions must be close.
 A run adds one line for each seed to `results/<scenario>.jsonl`. git ignores this folder. beesim also reads
 the results files of its older versions.
 
-The same code and the same seed give the same numbers, with two exceptions. The numbers change from run to run
+The same code and the same seed give the same numbers, with three exceptions. The numbers change from run to run
 when a scenario has `stall-share` or `stream-reset-share`. They also change when nodes send the same chunk to
-each other many times.
+each other many times, and when nodes wait for credit (the Bee metric `overdraft_refresh` is above 0).
 
 ## Where is what
 
@@ -151,7 +151,7 @@ each other many times.
 | `internal/result/` | the results file, the tables and `compare` |
 | `internal/simtest/`, `internal/runenv/`, `internal/testutil/` | the shared code of the simulator tests and the unit tests |
 | `simulators/pushsync/` | the pushsync simulator |
-| `scenarios/` | the scenario files; git ignores `scenarios/private/` |
+| `scenarios/` | [the scenario files](docs/pushsync.md#scenario-files); git ignores `scenarios/private/` |
 | `docs/` | [how a run works](docs/how-a-run-works.md), [the pushsync simulator](docs/pushsync.md), [the scenario file](docs/scenario-file.md) |
 
 ## Add a simulator
