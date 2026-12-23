@@ -1,0 +1,47 @@
+# Nodes that cannot forward: 5 % of the nodes have no peers of their own. The
+# other nodes still have them as peers and send chunks to them. Such a node
+# stores a chunk of its own neighborhood. It answers every other chunk with an
+# error, and the sender tries another peer.
+#
+# No real node is in exactly this state: it is the limit case of a node that
+# cannot forward. The share of 5 % is an assumption.
+#
+#   go run ./cmd/beesim run scenarios/pushsync-nodes-without-peers.yaml
+#   go run ./cmd/beesim run -candidate <ref or folder> -o results/without-peers-new.jsonl scenarios/pushsync-nodes-without-peers.yaml
+#   go run ./cmd/beesim compare scenarios/pushsync-nodes-without-peers.yaml results/without-peers-new.jsonl
+#
+# How to read it:
+# - The Bee metric out_of_depth_storing of the group "no-peers" counts the
+#   chunks that these nodes sent back. No other group has it.
+# - total_failed_send_attempts, of the origin and of the node groups, shows
+#   what these answers cost the senders.
+# - not_synced and upload_seconds show whether the upload gets through.
+simulator: pushsync
+about: Mainnet size, 5 % of the nodes have no peers and cannot forward
+
+bee:
+  candidate: v2.8.5
+
+network:
+  radius: 10
+  node-groups:
+    - {name: reachable, count: 3825, version: candidate}
+    - name: no-peers
+      count: 225
+      version: candidate
+      fault:
+        kind: no-peers           # for the whole run
+    - {name: unreachable, count: 450, version: candidate, reachable: false}
+
+model:
+  credit: discrete
+
+seeds: [1, 2, 3]
+
+pushsync:
+  load:
+    kind: upload
+    chunks: 26496
+  stop:
+    network-time: 10m
+    same-chunk-same-node: 2000
