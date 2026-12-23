@@ -158,6 +158,15 @@ func (r Result) withRole(role string) (NodeSet, bool) {
 	return NodeSet{}, false
 }
 
+func (r Result) group(name string) (NodeSet, bool) {
+	for _, set := range r.Nodes {
+		if set.Role == "" && set.Name == name {
+			return set, true
+		}
+	}
+	return NodeSet{}, false
+}
+
 // Append adds the result as one line to the file.
 func Append(path string, r Result) error {
 	line, err := json.Marshal(r)

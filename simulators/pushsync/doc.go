@@ -14,8 +14,7 @@
 //	simulator.yaml    the description for the runner: the Bee packages to copy, and the traits of a version
 //	version.go.tmpl   how a node of a Bee version is made; the runner writes a file from it for every version
 //	versions.go       the view of one pushsync instance, and the Bee versions of a run
-//	section.go        the section "pushsync" of a scenario file, and its checks
-//	config.go         scenario and section -> parameters of a run
+//	section.go        the section "pushsync" of a scenario file, its checks, and ConfigFromScenario
 //	load.go           the chunks of a run
 //	simulation.go     one run, step by step
 //	nodes.go          one pushsync instance for every node

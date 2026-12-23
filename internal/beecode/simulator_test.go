@@ -52,3 +52,16 @@ func TestTraits(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestLocalDirIgnoresTagNamedFolder(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"v2.8.5/file.txt": "x"})
+	if dir, ok := localDirFrom(root, "v2.8.5"); ok {
+		t.Errorf("tag v2.8.5 matched folder %q", dir)
+	}
+	if _, ok := localDirFrom(root, "./v2.8.5"); !ok {
+		t.Error("explicit ./v2.8.5 did not match")
+	}
+}

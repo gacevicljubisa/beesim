@@ -19,9 +19,14 @@ func list() error {
 		return err
 	}
 	// every path that is printed is relative to the root folder
-	files, _ := fs.Glob(os.DirFS(root), "scenarios/*.yaml")
-	private, _ := fs.Glob(os.DirFS(root), "scenarios/private/*.yaml")
-	for _, f := range append(files, private...) {
+	rootFS := os.DirFS(root)
+	var all []string
+	for _, pattern := range []string{"scenarios/*.yaml", "scenarios/*.yml", "scenarios/private/*.yaml", "scenarios/private/*.yml"} {
+		matches, _ := fs.Glob(rootFS, pattern)
+		all = append(all, matches...)
+	}
+	slices.Sort(all)
+	for _, f := range all {
 		sc, err := scenario.LoadFile(filepath.Join(root, f))
 		if err != nil {
 			problem := strings.ReplaceAll(err.Error(), root+string(filepath.Separator), "")

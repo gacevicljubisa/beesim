@@ -1,11 +1,12 @@
 package result
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -88,6 +89,9 @@ func metricTable(title string, rows []Result, of func(Result) Metrics) valueTabl
 		sets = append(sets, of(r))
 	}
 	return valueTable{title: title, names: metricNames(sets...), get: func(r Result, name string) float64 {
+		if r.Unit.Count <= 0 {
+			return 0
+		}
 		return of(r)[name] / float64(r.Unit.Count)
 	}}
 }
@@ -134,15 +138,15 @@ func num(v float64) string {
 	return s
 }
 
-func mean(vs []float64) float64 {
-	if len(vs) == 0 {
+func meanOf(rows []Result, name string, get func(Result, string) float64) float64 {
+	if len(rows) == 0 {
 		return 0
 	}
 	var sum float64
-	for _, v := range vs {
-		sum += v
+	for _, r := range rows {
+		sum += get(r, name)
 	}
-	return sum / float64(len(vs))
+	return sum / float64(len(rows))
 }
 
 // metricNames returns the names of all the metrics of the sets, sorted. A
@@ -154,32 +158,29 @@ func metricNames(sets ...Metrics) []string {
 			seen[k] = true
 		}
 	}
-	names := make([]string, 0, len(seen))
-	for k := range seen {
-		names = append(names, k)
-	}
-	sort.Slice(names, func(a, b int) bool { return naturalLess(names[a], names[b]) })
+	names := slices.Collect(maps.Keys(seen))
+	slices.SortFunc(names, naturalCompare)
 	return names
 }
 
-func naturalLess(a, b string) bool {
+func naturalCompare(a, b string) int {
 	for a != "" && b != "" {
 		da, db := digits(a), digits(b)
 		if da > 0 && db > 0 {
 			x, _ := strconv.Atoi(a[:da])
 			y, _ := strconv.Atoi(b[:db])
 			if x != y {
-				return x < y
+				return cmp.Compare(x, y)
 			}
 			a, b = a[da:], b[db:]
 			continue
 		}
 		if a[0] != b[0] {
-			return a[0] < b[0]
+			return cmp.Compare(a[0], b[0])
 		}
 		a, b = a[1:], b[1:]
 	}
-	return len(a) < len(b)
+	return cmp.Compare(len(a), len(b))
 }
 
 // digits is the number of digits at the start of s.

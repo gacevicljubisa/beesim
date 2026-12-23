@@ -18,9 +18,8 @@ flowchart TD
 
 ## 1. Read and check the scenario
 
-`internal/scenario/scenario.go` is the format, `defaults.go` the default
-values and `validate.go` the checks. An unknown field or a wrong value ends
-the run here.
+`internal/scenario/scenario.go` has the format and the default values, and
+`validate.go` the checks. An unknown field or a wrong value ends the run here.
 
 This checks the shared part only. The section of the simulator is kept as it
 is; the simulator reads it in step 4. [The scenario file](scenario-file.md) has
@@ -78,7 +77,7 @@ seed:
 | Step | Code |
 | --- | --- |
 | the section `pushsync` of the scenario is read and checked | `simulators/pushsync/section.go` |
-| scenario, section and seed become the parameters of a run | `simulators/pushsync/config.go`, `internal/network/fromscenario.go` |
+| scenario, section and seed become the parameters of a run | `simulators/pushsync/section.go`, `internal/network/params.go` |
 | addresses, node groups and peer tables | `internal/network/graph.go` |
 | the chunks of the load | `simulators/pushsync/load.go` |
 | one pushsync instance for every node, of the Bee version of its group | `simulators/pushsync/nodes.go`, `simulators/pushsync/versions.go` |
@@ -141,11 +140,11 @@ stand for its default results file, `results/<name>.jsonl`.
 Every other difference in the setup is a `note`. Examples are the `model`
 settings, the stop rule and the settings of the nodes.
 
-The output has four tables:
+The output has:
 
 - what the simulator counted;
-- the Bee metrics of the origin, per chunk;
-- the Bee metrics of all node groups together, per chunk;
+- one table for each role (for pushsync, the origin), per unit of work;
+- the Bee metrics of all node groups together, per unit of work;
 - the Bee metrics of each node group, per node.
 
 A result from before format 2 has the values that must match, and
@@ -171,13 +170,31 @@ letter. It has only lower case letters, digits and underscores. The folder
 | `scenario_test.go` | `TestScenario` gives `simtest.Run` a function that builds one run for one seed |
 | `section_test.go` | `TestPushsyncScenarioFiles` checks the section of each scenario file. It skips the files of other simulators |
 
-The template gets `.Name`, `.Bee`, `.Traits.<Name>` and the function
-`importPath "<bee package>"`. See `VersionFile` and `RenderVersionFile` in
-`internal/beecode/prepare.go`.
+The template gets `.Name`, `.Bee`, `.Packages`, `.Traits.<Name>` and the
+function `importPath "<bee package>"`. See `VersionFile` and
+`RenderVersionFile` in `internal/beecode/prepare.go`.
 
-`network.NewGraph` always adds an origin as the last node.
-`network.ParamsFromScenario` leaves the Bee version of the origin empty. A
-simulator without an origin must skip that node with `Graph.IsOrigin`.
+Things to watch when adding a simulator:
+
+- `go test ./...` builds `simulators/<name>/` without the overlay, so the
+  package must compile with zero generated `version_<name>_gen.go` files.
+- Build the graph and the load in the `build` callback of `simtest.Run`
+  (outside of the `synctest` bubble). Make the nodes inside `Run` so their
+  start time uses virtual time, and close all nodes and background goroutines
+  before `Run` returns or the bubble deadlocks.
+- `network.NewGraph` always adds an origin as the last node, and
+  `network.ParamsFromScenario` leaves its Bee version empty. A simulator
+  without an origin must skip that node with `Graph.IsOrigin`.
+- `network.Topology` implements only `IsReachable`, `EachConnectedPeer`,
+  `EachConnectedPeerRev` and `ClosestPeer` (other `topology.Driver` calls end
+  with a nil pointer error), and `network.Store` implements only reserve writes.
+- In `result.Result`, `Unit.Count` must be positive. A `NodeSet` with a `Role`
+  gets its own table (outside of `ALL NODE GROUPS`) and prints only the values
+  of its `Attrs`; a node group (`Role == ""`) uses the names of `Attrs` as
+  table columns.
+- A copied package of `bee.other` has its own sentinel error variables, so
+  `errors.Is` against an error imported from the candidate module will not
+  match errors returned by a copy.
 
 ## Check that a change keeps the numbers
 

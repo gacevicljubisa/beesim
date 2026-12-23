@@ -20,9 +20,14 @@ func LocalDir(ref string) (string, bool) {
 	return localDirFrom("", ref)
 }
 
+// isPath reports whether ref is written as a local path (./, ../, /, ~).
+func isPath(ref string) bool {
+	return strings.HasPrefix(ref, ".") || strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, "~")
+}
+
 // checkRefFrom is CheckRef for a path that is relative to the folder base.
 func checkRefFrom(base, ref string) error {
-	if _, ok := localDirFrom(base, ref); !ok && (strings.HasPrefix(ref, ".") || strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, "~")) {
+	if _, ok := localDirFrom(base, ref); !ok && isPath(ref) {
 		return fmt.Errorf("%s is not a folder", ref)
 	}
 	return nil
@@ -31,10 +36,14 @@ func checkRefFrom(base, ref string) error {
 // localDirFrom is LocalDir for a path that is relative to the folder base. An
 // empty base is the working folder of the process.
 func localDirFrom(base, ref string) (string, bool) {
-	if !strings.ContainsAny(ref, "/.~") {
+	if !isPath(ref) {
 		return "", false
 	}
-	if rest, ok := strings.CutPrefix(ref, "~/"); ok {
+	if ref == "~" {
+		if home, err := os.UserHomeDir(); err == nil {
+			ref = home
+		}
+	} else if rest, ok := strings.CutPrefix(ref, "~/"); ok {
 		if home, err := os.UserHomeDir(); err == nil {
 			ref = filepath.Join(home, rest)
 		}

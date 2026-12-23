@@ -28,7 +28,7 @@ func (g *Graph) RadiusFunc(i int, born time.Time) func() (uint8, error) {
 	// lowered returns the radius of the network, or one less while low is true
 	lowered := func(low func(age time.Duration) bool) func() (uint8, error) {
 		return func() (uint8, error) {
-			if low(time.Since(born)) {
+			if low(time.Since(born)) && p.Radius > 0 {
 				return p.Radius - 1, nil
 			}
 			return p.Radius, nil

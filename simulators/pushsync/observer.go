@@ -58,7 +58,7 @@ func (o *observer) deliver(from, to int, chunk swarm.Address) {
 	}
 	key := chunk.ByteString()
 	m[key]++
-	if o.limit == 0 {
+	if o.limit <= 0 {
 		return
 	}
 	l := o.links[key]
@@ -76,10 +76,10 @@ func (o *observer) deliver(from, to int, chunk swarm.Address) {
 	}
 }
 
-// counts returns the deliveries between full nodes: all of them, the ones
-// that a node got for a chunk it already had got, and the highest number of
-// times that one node got one chunk.
-func (o *observer) counts() (total, repeated, maxSame int) {
+// counts returns the deliveries from the origin, the deliveries between full
+// nodes (all of them, the repeated ones, and the highest number of times one
+// node got one chunk), and whether the stop limit was reached.
+func (o *observer) counts() (fromOrigin, total, repeated, maxSame int, limitReached bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, m := range o.received {
@@ -89,7 +89,7 @@ func (o *observer) counts() (total, repeated, maxSame int) {
 			maxSame = max(maxSame, k)
 		}
 	}
-	return total, repeated, maxSame
+	return o.fromOrigin, total, repeated, maxSame, o.limitReached
 }
 
 // limitPath lists the ten links that carried the chunk of the limit most often.

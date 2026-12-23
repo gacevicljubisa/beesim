@@ -50,11 +50,7 @@ const ownerKeyOffset = 7
 
 // Valid reports whether k is one of the kinds.
 func (k LoadKind) Valid() bool {
-	switch k {
-	case LoadUpload, LoadHotNeighborhood, LoadNearOrigin:
-		return true
-	}
-	return false
+	return k == LoadUpload || k == LoadHotNeighborhood || k == LoadNearOrigin
 }
 
 // nearOriginSteps is the number of proximities that the LoadNearOrigin chunks

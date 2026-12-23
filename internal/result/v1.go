@@ -2,6 +2,7 @@ package result
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 )
 
@@ -49,6 +50,9 @@ func parseV1(line []byte) (Result, error) {
 	var old resultV1
 	if err := json.Unmarshal(line, &old); err != nil {
 		return Result{}, err
+	}
+	if old.Chunks <= 0 && old.Nodes <= 0 && old.Scenario == "" {
+		return Result{}, errors.New("not a result line")
 	}
 	return Result{
 		Format:      Format,

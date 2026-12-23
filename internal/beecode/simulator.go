@@ -88,7 +88,8 @@ func (s *Simulator) validate() error {
 	}
 	byBase := make(map[string]string, len(s.BeePackages))
 	for i, pkg := range s.BeePackages {
-		if pkg == "" || strings.HasPrefix(pkg, "/") || strings.HasSuffix(pkg, "/") {
+		if pkg == "" || strings.HasPrefix(pkg, "/") || strings.HasSuffix(pkg, "/") ||
+			path.Clean(pkg) != pkg || pkg == "." || pkg == ".." || strings.HasPrefix(pkg, "../") {
 			return fmt.Errorf("bee-packages[%d]: %q is not a package path like pkg/pushsync", i, pkg)
 		}
 		// the last part of the path is the name of the folder of the copy
@@ -98,10 +99,15 @@ func (s *Simulator) validate() error {
 		}
 		byBase[base] = pkg
 	}
+	seenTraits := make(map[string]bool, len(s.Traits))
 	for i, t := range s.Traits {
 		if t.Name == "" || t.File == "" || t.Contains == "" {
 			return fmt.Errorf("traits[%d]: name, file and contains are required", i)
 		}
+		if seenTraits[t.Name] {
+			return fmt.Errorf("traits[%d]: duplicate trait %q", i, t.Name)
+		}
+		seenTraits[t.Name] = true
 	}
 	return nil
 }

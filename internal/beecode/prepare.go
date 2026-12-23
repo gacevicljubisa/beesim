@@ -11,7 +11,6 @@
 //	prepare.go    the steps of a preparation, and their clean up
 //	copy.go       the copy of one Bee package, and the imports in it
 //	ref.go        from a reference to the Bee code
-//	exec.go       running a command
 package beecode
 
 import (
@@ -20,6 +19,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -114,11 +114,15 @@ func Prepare(root string, sim *Simulator, candidate string, other map[string]str
 	if err != nil {
 		return nil, err
 	}
-	candidateFile, err := addCandidate(root, sim, code)
+	candidatePkgs := make(map[string]string, len(sim.BeePackages))
+	for _, pkg := range sim.BeePackages {
+		candidatePkgs[pkg] = path.Join(beeModule, pkg)
+	}
+	candidateFile, err := writeVersionFile(root, sim, scenario.Candidate, code, candidatePkgs)
 	if err != nil {
 		return nil, fmt.Errorf("candidate: %w", err)
 	}
-	generated, err := addVersions(root, sim, names, other)
+	generated, err := addOtherVersions(root, sim, names, other)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +168,7 @@ func setCandidate(root, modFile, ref string) (beeCode, error) {
 		if _, err := output(root, "go", "mod", "edit", "-replace", beeModule+"="+dir, modFile); err != nil {
 			return beeCode{}, err
 		}
-		return findBee(root, dir)
+		return beeCode{dir: dir, label: localLabel(dir)}, nil
 	}
 	if _, err := output(root, "go", "get", "-modfile="+modFile, beeModule+"@"+ref); err != nil {
 		return beeCode{}, err
@@ -177,20 +181,12 @@ func setCandidate(root, modFile, ref string) (beeCode, error) {
 	return downloadBee(root, strings.TrimSpace(version))
 }
 
-// addCandidate writes the version file of the candidate. Its nodes run the
-// packages of the Bee module, so nothing is copied. It returns the path that
-// the file has in the repository, relative to root.
-func addCandidate(root string, sim *Simulator, code beeCode) (string, error) {
-	packages := make(map[string]string, len(sim.BeePackages))
-	for _, pkg := range sim.BeePackages {
-		packages[pkg] = path.Join(beeModule, pkg)
+// addOtherVersions writes the package copies and the version file for every
+// version in names. It returns their repository-relative paths.
+func addOtherVersions(root string, sim *Simulator, names []string, other map[string]string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
 	}
-	return writeVersionFile(root, sim, scenario.Candidate, code, packages)
-}
-
-// addVersions writes the copies and the version file of every version of names.
-// It returns the paths that the files have in the repository, relative to root.
-func addVersions(root string, sim *Simulator, names []string, other map[string]string) ([]string, error) {
 	module, err := modulePath(root)
 	if err != nil {
 		return nil, err
@@ -206,8 +202,6 @@ func addVersions(root string, sim *Simulator, names []string, other map[string]s
 	return generated, nil
 }
 
-// addVersion writes the copies and the version file of one version. module is
-// the module path of the repository. It returns paths as addVersions does.
 func addVersion(root, module string, sim *Simulator, name, ref string) ([]string, error) {
 	code, err := findBee(root, ref)
 	if err != nil {
@@ -216,15 +210,15 @@ func addVersion(root, module string, sim *Simulator, name, ref string) ([]string
 	packages := make(map[string]string, len(sim.BeePackages))
 	copies := make(map[string]string, len(sim.BeePackages)) // the same, by import path
 	for _, pkg := range sim.BeePackages {
-		importPath := path.Join(module, copyPath(sim.Name, name, pkg))
-		packages[pkg] = importPath
-		copies[path.Join(beeModule, pkg)] = importPath
+		relCopy := path.Join(simulatorsDir, sim.Name, versionsDir, name, path.Base(pkg))
+		packages[pkg] = path.Join(module, relCopy)
+		copies[path.Join(beeModule, pkg)] = packages[pkg]
 	}
 	var generated []string
 	// a copied file can import every copied package, so copies is complete here
 	for _, pkg := range sim.BeePackages {
-		copyDir := filepath.FromSlash(copyPath(sim.Name, name, pkg))
-		files, err := copyPackage(filepath.Join(code.dir, pkg), generatedPath(root, copyDir), copies)
+		copyDir := filepath.Join(simulatorsDir, sim.Name, versionsDir, name, path.Base(pkg))
+		files, err := copyPackage(filepath.Join(code.dir, pkg), generatedPath(root, copyDir), path.Join(beeModule, pkg), copies)
 		if err != nil {
 			return nil, err
 		}
@@ -237,13 +231,6 @@ func addVersion(root, module string, sim *Simulator, name, ref string) ([]string
 		return nil, err
 	}
 	return append(generated, file), nil
-}
-
-// copyPath is the place of the copy of a Bee package in the repository, with
-// slashes. It is the folder of the copy, relative to the root folder, and the
-// end of its import path, after the module path.
-func copyPath(simulator, version, pkg string) string {
-	return path.Join(simulatorsDir, simulator, versionsDir, version, path.Base(pkg))
 }
 
 // writeVersionFile writes the version file of the version name. packages maps
@@ -259,7 +246,7 @@ func writeVersionFile(root string, sim *Simulator, name string, code beeCode, pa
 	if err != nil {
 		return "", err
 	}
-	file := filepath.Join(simulatorsDir, sim.Name, versionFileName(name))
+	file := filepath.Join(simulatorsDir, sim.Name, "version_"+name+"_gen.go")
 	dst := generatedPath(root, file)
 	// the candidate has no copy, so the folder can be missing
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -321,10 +308,6 @@ func writeOverlay(root string, generated []string) (string, error) {
 	return file, nil
 }
 
-func versionFileName(version string) string {
-	return "version_" + version + "_gen.go"
-}
-
 // modulePath reads the module path of the repository from its go.mod.
 func modulePath(root string) (string, error) {
 	out, err := output(root, "go", "mod", "edit", "-json", filepath.Join(root, "go.mod"))
@@ -336,4 +319,20 @@ func modulePath(root string) (string, error) {
 		return "", fmt.Errorf("module path of %s: %w in %q", root, err, out)
 	}
 	return mod.Module.Path, nil
+}
+
+// output runs a command in the folder dir and returns its standard output. An
+// error has the text of both outputs: "go mod download -json" reports a
+// failure on standard output, other commands do it on standard error.
+func output(dir, name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		text := strings.TrimSpace(stderr.String() + stdout.String())
+		return "", fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, text)
+	}
+	return stdout.String(), nil
 }

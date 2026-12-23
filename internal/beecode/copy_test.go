@@ -24,7 +24,7 @@ func TestCopyPackage(t *testing.T) {
 		"pb/p.go":         "package pb\n",
 		"internal/x/x.go": "package x\n",
 	})
-	copied, err := copyPackage(src, dst, map[string]string{beeImport: copyImport})
+	copied, err := copyPackage(src, dst, beeImport, map[string]string{beeImport: copyImport})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ const text = "example.com/bee/pkg/b"
 		"example.com/bee/pkg/a": "example.com/sim/versions/old/a",
 		"example.com/bee/pkg/b": "example.com/sim/versions/old/b",
 	}
-	if _, err := copyPackage(filepath.Join(bee, "pkg/a"), dst, copies); err != nil {
+	if _, err := copyPackage(filepath.Join(bee, "pkg/a"), dst, "example.com/bee/pkg/a", copies); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,4 +87,25 @@ import (
 
 const text = "example.com/bee/pkg/b"
 `)
+}
+
+func TestCopySkipsSeparateSubpackage(t *testing.T) {
+	t.Parallel()
+
+	src, dst := t.TempDir(), t.TempDir()
+	writeFiles(t, src, map[string]string{
+		"a.go":       "package a\n",
+		"sub/sub.go": "package sub\n",
+	})
+	copies := map[string]string{
+		"example.com/bee/pkg/a":     "example.com/sim/versions/old/a",
+		"example.com/bee/pkg/a/sub": "example.com/sim/versions/old/sub",
+	}
+	copied, err := copyPackage(src, dst, "example.com/bee/pkg/a", copies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(copied, []string{"a.go"}) {
+		t.Errorf("copied = %q, want [a.go]", copied)
+	}
 }

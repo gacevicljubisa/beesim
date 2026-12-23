@@ -57,15 +57,15 @@ func (s *Simulation) Result() result.Result {
 		}
 	}
 
-	forwarded, repeated, maxSame := s.observer.counts()
+	fromOrigin, forwarded, repeated, maxSame, limitReached := s.observer.counts()
 	stopped := 0.0
-	if s.observer.limitReached {
+	if limitReached {
 		stopped = 1
 		res.Notes = s.observer.limitPath(g)
 	}
 	if notFinished > 0 {
 		rule := fmt.Sprintf("the network time reached %s", s.cfg.Stop.NetworkTime)
-		if s.observer.limitReached {
+		if limitReached {
 			rule = fmt.Sprintf("one node got one chunk %d times", s.cfg.Stop.SameChunkSameNode)
 		}
 		res.Stopped = fmt.Sprintf("%s, after %.1f s of network time; %d of %d chunks were not done", rule, s.uploadTime.Seconds(), notFinished, len(s.chunks))
@@ -82,7 +82,7 @@ func (s *Simulation) Result() result.Result {
 		{Name: "upload_seconds", Value: s.uploadTime.Seconds()},
 		{Name: "origin_calls_over_5s", Value: float64(s.outcomes.callsOver5s)},
 		{Name: "streams_per_chunk", Value: perChunk(float64(s.streams))},
-		{Name: "from_origin_per_chunk", Value: perChunk(float64(s.observer.fromOrigin))},
+		{Name: "from_origin_per_chunk", Value: perChunk(float64(fromOrigin))},
 		{Name: "forwarded_per_chunk", Value: perChunk(float64(forwarded))},
 		{Name: "repeated_per_chunk", Value: perChunk(float64(repeated))},
 		{Name: "same_chunk_same_node_max", Value: float64(maxSame)},

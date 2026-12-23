@@ -45,7 +45,8 @@ the public repository.
   folder of a local checkout.
 - A name in `bee.other` starts with a lower case letter. It has only lower case
   letters, digits and underscores. The name `candidate` is not permitted.
-- A folder is relative to the root folder of the repository.
+- A folder starts with `./`, `../`, `/` or `~/`. In the file it is relative to
+  the root folder of the repository.
 - The flag `-candidate` replaces `bee.candidate`. A folder after this flag is
   relative to the folder in which you run the command.
 - Do not write the path of your own checkout into a file that you commit. Use

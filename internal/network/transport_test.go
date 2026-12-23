@@ -293,6 +293,11 @@ func TestFirstMessageHook(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+
+		// a closed stream does not report a delivery
+		closedClient := open(t, net, 2, 3)
+		_ = closedClient.Close()
+		_, _ = closedClient.Write(framed("dropped"))
 	})
 
 	if want := []call{{2, 3, testProtocol, testStream, "first"}}; !slices.Equal(calls, want) {

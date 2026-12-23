@@ -3,8 +3,7 @@
 // settings of the model and the seeds. It also has one section with the name
 // of its simulator, which only the simulator reads (DecodeSection).
 //
-// kinds.go has the values that a field can take, defaults.go the default
-// values, validate.go the checks. A simulator can use IsShare and IsHex for the
+// validate.go has the checks. A simulator can use IsShare and IsHex for the
 // checks of its own section.
 package scenario
 
@@ -24,6 +23,33 @@ import (
 
 // Candidate is the name of the Bee version that the simulator is built with.
 const Candidate = "candidate"
+
+// CreditMode says how the nodes give credit to each other.
+type CreditMode string
+
+const (
+	CreditOff        CreditMode = "off"        // no limit
+	CreditDiscrete   CreditMode = "discrete"   // as in Bee: one refresh per second per pair of nodes
+	CreditContinuous CreditMode = "continuous" // the debt goes down all the time
+)
+
+// FaultKind says why a node cannot forward.
+type FaultKind string
+
+const (
+	FaultWarmup       FaultKind = "warmup"        // the node reports that it is not stabilized
+	FaultNoPeers      FaultKind = "no-peers"      // the node has no peers
+	FaultMissingPeers FaultKind = "missing-peers" // the node misses a share of its peers
+)
+
+// RadiusTransition says when the origin changes its radius in a network that
+// moves to a new radius. Empty: the network does not move.
+type RadiusTransition string
+
+const (
+	TransitionEarly RadiusTransition = "early"
+	TransitionLate  RadiusTransition = "late"
+)
 
 // Scenario is the shared part of a scenario file, and the section of the
 // simulator as it is in the file.
@@ -151,6 +177,31 @@ func parse(b []byte) (*Scenario, error) {
 		return nil, err
 	}
 	return &s, nil
+}
+
+// applyDefaults sets the default values of the fields that the file leaves out.
+func (s *Scenario) applyDefaults() {
+	for _, g := range s.Network.NodeGroups {
+		if g.Fault != nil && g.Fault.MissingShare == 0 {
+			g.Fault.MissingShare = 0.5
+		}
+	}
+	m := &s.Model
+	if m.Credit == "" {
+		m.Credit = CreditOff
+	}
+	if m.CreditThreshold == 0 {
+		m.CreditThreshold = 13_500_000
+	}
+	if m.CreditRefreshRate == 0 {
+		m.CreditRefreshRate = 4_500_000
+	}
+	if m.HealthyShare == 0 {
+		m.HealthyShare = 0.32
+	}
+	if len(s.Seeds) == 0 {
+		s.Seeds = []int64{1}
+	}
 }
 
 // checkOldFormat reports the keys of the format before the sections. Only

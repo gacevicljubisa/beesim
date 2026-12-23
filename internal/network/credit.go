@@ -117,27 +117,27 @@ func (l *ledger) pair(a, b int) (*balance, float64) {
 	if a > b {
 		k, sign = [2]int{b, a}, -1.0
 	}
-	p := l.pairs[k]
+	bal := l.pairs[k]
 	now := time.Now()
-	if p == nil {
-		p = &balance{at: now}
-		l.pairs[k] = p
+	if bal == nil {
+		bal = &balance{at: now}
+		l.pairs[k] = bal
 	}
 	if l.discrete {
-		return p, sign
+		return bal, sign
 	}
 	// continuous refresh: the debt moves back to zero at the refresh rate
-	d := l.rate * now.Sub(p.at).Seconds()
+	d := l.rate * now.Sub(bal.at).Seconds()
 	switch {
-	case p.owed > d:
-		p.owed -= d
-	case p.owed < -d:
-		p.owed += d
+	case bal.owed > d:
+		bal.owed -= d
+	case bal.owed < -d:
+		bal.owed += d
 	default:
-		p.owed = 0
+		bal.owed = 0
 	}
-	p.at = now
-	return p, sign
+	bal.at = now
+	return bal, sign
 }
 
 // credit reserves price for a push from node from to node to.
@@ -147,35 +147,35 @@ func (l *ledger) credit(from, to int, price float64) (accounting.Action, error) 
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	p, sign := l.pair(from, to)
+	bal, sign := l.pair(from, to)
 	side := 0
 	if sign < 0 {
 		side = 1
 	}
-	debt := sign * p.owed // what from owes to
+	debt := sign * bal.owed // what from owes to
 	limit := l.threshold + l.rate
 	if l.discrete {
 		now := time.Now()
 		// accounting.PrepareCredit: refreshDue is 0 or 1 whole second
 		elapsed := 0.0
-		if now.Sub(p.lastRefresh[side]) >= time.Second {
+		if now.Sub(bal.lastRefresh[side]) >= time.Second {
 			elapsed = 1
 		}
 		limit = l.threshold + elapsed*l.rate
 		// accounting.settle: refresh when the expected debt reaches the
 		// early payment threshold, the debt is at least one second of
 		// refresh, the last refresh is older than 999 ms and none runs
-		if debt+p.reserved[side]+price >= l.threshold/2 && debt >= l.rate &&
-			now.Sub(p.lastRefresh[side]) > 999*time.Millisecond && !p.ongoing[side] {
-			p.ongoing[side] = true
+		if debt+bal.reserved[side]+price >= l.threshold/2 && debt >= l.rate &&
+			now.Sub(bal.lastRefresh[side]) > 999*time.Millisecond && !bal.ongoing[side] {
+			bal.ongoing[side] = true
 			time.AfterFunc(l.rtt, func() { l.refresh(from, to, side) })
 		}
 	}
-	if debt+p.reserved[side]+price > limit {
+	if debt+bal.reserved[side]+price > limit {
 		l.refused[from].Add(1)
 		return nil, accounting.ErrOverdraft
 	}
-	p.reserved[side] += price
+	bal.reserved[side] += price
 	return &creditAction{l: l, from: from, to: to, price: price, side: side}, nil
 }
 
@@ -184,22 +184,22 @@ func (l *ledger) credit(from, to int, price float64) (accounting.Action, error) 
 func (l *ledger) refresh(from, to, side int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	p, sign := l.pair(from, to)
-	p.ongoing[side] = false
+	bal, sign := l.pair(from, to)
+	bal.ongoing[side] = false
 	now := time.Now()
 	sec := now.Unix()
-	if sec == p.lastAccepted[side] {
+	if sec == bal.lastAccepted[side] {
 		return // ErrSettlementTooSoon
 	}
-	allowance := float64(sec-p.lastAccepted[side]) * l.rate
-	debt := sign * p.owed
+	allowance := float64(sec-bal.lastAccepted[side]) * l.rate
+	debt := sign * bal.owed
 	amount := min(debt, allowance)
 	if amount <= 0 {
 		return
 	}
-	p.owed -= sign * amount
-	p.lastAccepted[side] = sec
-	p.lastRefresh[side] = now
+	bal.owed -= sign * amount
+	bal.lastAccepted[side] = sec
+	bal.lastRefresh[side] = now
 }
 
 type creditAction struct {
@@ -250,7 +250,10 @@ type nodeAccounting struct {
 var _ accounting.Interface = (*nodeAccounting)(nil)
 
 func (a *nodeAccounting) PrepareCredit(_ context.Context, peer swarm.Address, price uint64, _ bool) (accounting.Action, error) {
-	to, _ := a.g.indexOf(peer)
+	to, ok := a.g.indexOf(peer)
+	if !ok {
+		return noAction{}, nil
+	}
 	return a.l.credit(a.self, to, float64(price))
 }
 

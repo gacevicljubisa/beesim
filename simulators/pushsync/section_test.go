@@ -67,6 +67,8 @@ func TestSectionInvalid(t *testing.T) {
 		{"unknown load", "{load: {kind: x, chunks: 10}}", "pushsync.load.kind"},
 		{"no chunks", "{load: {kind: upload, chunks: 0}}", "pushsync.load.chunks must be positive"},
 		{"offset too high", "{load: {kind: near-origin, chunks: 10, proximity-offset: 31}}", "pushsync.load.proximity-offset: 31 is not between 1 and 30"},
+		{"negative outage", "{origin: {outage: {from: -5s, until: -1s}}, " + goodLoad + "}", "pushsync.origin.outage"},
+		{"negative stop", "{stop: {same-chunk-same-node: -1}, " + goodLoad + "}", "pushsync.stop"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

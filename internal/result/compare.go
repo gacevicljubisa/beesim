@@ -28,7 +28,10 @@ func Compare(baseLabel string, base []Result, newLabel string, other []Result) (
 	if len(base) == 0 || len(other) == 0 {
 		return nil, errors.New("a run has no results")
 	}
-	for _, r := range append(append([]Result(nil), base...), other...) {
+	for _, r := range slices.Concat(base, other) {
+		if r.Unit.Count <= 0 {
+			return nil, fmt.Errorf("unit count is %d in %s, must be positive", r.Unit.Count, runName(r))
+		}
 		if err := checkComparable(base[0], r); err != nil {
 			return nil, fmt.Errorf("the runs are not comparable: %w", err)
 		}
@@ -141,13 +144,12 @@ func (c *Comparison) Write(w io.Writer) {
 	writeNodeSets(w, b)
 	fmt.Fprintf(w, "NEW      %s: scenario %s, run %s\n", c.newLabel, o.Scenario, o.Run)
 	writeNodeSets(w, o)
-	var seeds strings.Builder
-	for _, r := range c.base {
-		seeds.WriteString(" ")
-		seeds.WriteString(strconv.FormatInt(r.Seed, 10))
-	}
 	// the main settings of the two runs are equal, or Compare refuses them
-	fmt.Fprintf(w, "setup    %s; seeds%s\n", b.mainSettings(), seeds.String())
+	fmt.Fprintf(w, "setup    %s; seeds", b.mainSettings())
+	for _, r := range c.base {
+		fmt.Fprintf(w, " %d", r.Seed)
+	}
+	fmt.Fprintln(w)
 	for _, n := range c.notes {
 		fmt.Fprintf(w, "note     %s\n", n)
 	}
@@ -155,7 +157,7 @@ func (c *Comparison) Write(w io.Writer) {
 	writeStopped(w, "the new run", c.other)
 
 	c.writeMeasured(w)
-	for _, t := range metricTables(append(append([]Result(nil), c.base...), c.other...)) {
+	for _, t := range metricTables(slices.Concat(c.base, c.other)) {
 		c.section(w, t, false)
 	}
 	c.writeGroups(w)
@@ -184,7 +186,7 @@ func (c *Comparison) writeMeasured(w io.Writer) {
 			if _, ok := failure[v.Name]; !ok {
 				measured = append(measured, v.Name)
 			}
-			failure[v.Name] = v.Failure
+			failure[v.Name] = failure[v.Name] || v.Failure
 		}
 	}
 	c.section(w, valueTable{title: "MEASURED BY THE SIMULATOR", names: measured, get: measuredValue}, true)
@@ -225,24 +227,23 @@ func (c *Comparison) section(w io.Writer, v valueTable, all bool) {
 	t := &table{}
 	t.add(v.title, "baseline", "new", "diff", "diff %", "seeds higher/lower")
 	for _, name := range v.names {
-		var bs, ns []float64
-		for i := range c.base {
-			bs, ns = append(bs, v.get(c.base[i], name)), append(ns, v.get(c.other[i], name))
-		}
-		bm, om := mean(bs), mean(ns)
-		if bm == 0 && om == 0 && !all {
+		baseMean, newMean := meanOf(c.base, name, v.get), meanOf(c.other, name, v.get)
+		if baseMean == 0 && newMean == 0 && !all {
 			continue
 		}
-		diff := om - bm
-		if same(bm, om) {
+		diff := newMean - baseMean
+		if same(baseMean, newMean) {
 			diff = 0
 		}
 		pct := ""
-		if bm != 0 {
-			pct = strconv.FormatFloat(diff/bm*100+0, 'f', 1, 64)
+		if baseMean != 0 {
+			pct = strconv.FormatFloat(diff/baseMean*100, 'f', 1, 64)
+			if pct == "-0.0" {
+				pct = "0.0"
+			}
 		}
 		higher, lower := c.direction(name, v.get)
-		t.add(name, num(bm), num(om), num(diff), pct, fmt.Sprintf("%d/%d", higher, lower))
+		t.add(name, num(baseMean), num(newMean), num(diff), pct, fmt.Sprintf("%d/%d", higher, lower))
 	}
 	if len(t.rows) > 1 {
 		fmt.Fprintln(w)
@@ -270,12 +271,14 @@ func (c *Comparison) writeGroups(w io.Writer) {
 	for _, name := range metricNames(sums...) {
 		cells, zero := []string{name}, true
 		for _, side := range [][]Result{c.base, c.other} {
-			for gi, g := range side[0].groups() {
-				var vs []float64
-				for _, r := range side {
-					vs = append(vs, r.groups()[gi].Metrics[name]/float64(g.Count))
-				}
-				v := mean(vs)
+			for _, g := range side[0].groups() {
+				v := meanOf(side, name, func(r Result, metric string) float64 {
+					grp, ok := r.group(g.Name)
+					if !ok || grp.Count <= 0 {
+						return 0
+					}
+					return grp.Metrics[metric] / float64(grp.Count)
+				})
 				zero = zero && v == 0
 				cells = append(cells, num(v))
 			}

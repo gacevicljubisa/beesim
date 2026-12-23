@@ -129,3 +129,17 @@ func TestNoCreditModes(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownPeerDoesNotChargeNodeZero(t *testing.T) {
+	g := creditGraph(scenario.CreditDiscrete)
+	credit := NewCredit(g)
+	unknown := swarm.MustParseHexAddress("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")
+	action, err := credit.Accounting(1).PrepareCredit(t.Context(), unknown, 1_000_000, true)
+	if err != nil {
+		t.Fatalf("PrepareCredit for unknown peer failed: %v", err)
+	}
+	_ = action.Apply()
+	if got := credit.Refused(); got != 0 {
+		t.Errorf("Refused() = %d, want 0", got)
+	}
+}

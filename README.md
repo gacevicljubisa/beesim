@@ -33,7 +33,7 @@ The origin is the node that uploads. [docs/pushsync.md](docs/pushsync.md) explai
 
 ## Commands
 
-Run the commands in the root folder of this repository. Put the flags before the scenario file.
+Run the commands in this repository. Put the flags before the scenario file.
 
 | Command | Meaning | Example |
 | --- | --- | --- |

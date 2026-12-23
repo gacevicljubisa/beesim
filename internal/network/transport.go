@@ -233,14 +233,19 @@ func (s *stream) Read(p []byte) (int, error) { return s.in.Read(p) }
 
 func (s *stream) Write(p []byte) (int, error) {
 	time.Sleep(s.latency)
-	if s.seen != nil {
-		s.first = append(s.first, p...)
-		if size, n := binary.Uvarint(s.first); n > 0 && uint64(len(s.first)-n) >= size {
+	written, err := s.out.Write(p)
+	if err == nil && s.seen != nil {
+		s.first = append(s.first, p[:written]...)
+		size, n := binary.Uvarint(s.first)
+		switch {
+		case n < 0:
+			s.seen, s.first = nil, nil
+		case n > 0 && uint64(len(s.first)-n) >= size:
 			s.seen(s.first[n : n+int(size)])
 			s.seen, s.first = nil, nil
 		}
 	}
-	return s.out.Write(p)
+	return written, err
 }
 
 func (s *stream) Close() error {

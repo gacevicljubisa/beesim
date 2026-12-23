@@ -1,10 +1,10 @@
 package result
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -15,8 +15,8 @@ func WriteSummary(w io.Writer, rows []Result) {
 	if len(rows) == 0 {
 		return
 	}
-	rows = append([]Result(nil), rows...)
-	sort.Slice(rows, func(a, b int) bool { return rows[a].Seed < rows[b].Seed })
+	rows = slices.Clone(rows)
+	slices.SortFunc(rows, func(a, b Result) int { return cmp.Compare(a.Seed, b.Seed) })
 	first := rows[0]
 
 	fmt.Fprintf(w, "scenario %s (simulator %s), run %s\n", first.Scenario, first.Simulator, first.Run)

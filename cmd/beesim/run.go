@@ -134,6 +134,7 @@ func runSimulator(root string, sim *beecode.Simulator, build *beecode.Build, opt
 	test.WaitDelay = interruptWait
 	test.Dir = root
 	test.Env = append(os.Environ(),
+		"GOWORK=off",
 		runenv.Scenario+"="+opts.scenario,
 		runenv.Results+"="+opts.results,
 		runenv.Run+"="+id,

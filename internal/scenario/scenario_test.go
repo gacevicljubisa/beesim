@@ -111,6 +111,9 @@ func TestInvalid(t *testing.T) {
 			`old format: move load, stop into a section "pushsync:"`,
 		},
 		{"share above 1", "madeup:", "model: {stream-reset-share: 2}\nmadeup:", "model.stream-reset-share"},
+		{"healthy-share above 1", "madeup:", "model: {healthy-share: 2}\nmadeup:", "model.healthy-share"},
+		{"radius above 16", "radius: 2", "radius: 64", "is above 16"},
+		{"transition at radius 0", "radius: 2", "radius: 0\n  radius-transition: early", "needs network.radius above 0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

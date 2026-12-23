@@ -15,7 +15,7 @@ import (
 // mock and its protobuf messages. The copy uses the messages of the candidate:
 // the wire format is the same. copies has the packages that are copied for the
 // version, see importInCopy. It returns the paths of the new files, relative to dst.
-func copyPackage(src, dst string, copies map[string]string) ([]string, error) {
+func copyPackage(src, dst, srcPkg string, copies map[string]string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(src, func(srcPath string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -28,6 +28,12 @@ func copyPackage(src, dst string, copies map[string]string) ([]string, error) {
 		if d.IsDir() {
 			if isNotCopied(rel) {
 				return filepath.SkipDir
+			}
+			// a subpackage with its own entry in bee-packages has its own copy
+			if rel != "." && srcPkg != "" {
+				if _, separate := copies[path.Join(srcPkg, filepath.ToSlash(rel))]; separate {
+					return filepath.SkipDir
+				}
 			}
 			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
 		}
@@ -73,7 +79,7 @@ func rewriteImports(name string, src []byte, copies map[string]string) ([]byte, 
 		if newPath == importPath {
 			continue
 		}
-		start := fset.Position(spec.Path.Pos()).Offset
+		start := fset.PositionFor(spec.Path.Pos(), false).Offset
 		out = append(out, src[done:start]...)
 		out = strconv.AppendQuote(out, newPath)
 		done = start + len(spec.Path.Value)

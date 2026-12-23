@@ -80,14 +80,20 @@ func (s Section) validate(sc *scenario.Scenario) error {
 	if !o.RadiusChange.Valid() {
 		return fmt.Errorf("pushsync.origin.radius-change: %q is not step, down or flap", o.RadiusChange)
 	}
+	if o.RadiusChange != "" && sc.Network.Radius == 0 {
+		return errors.New("pushsync.origin.radius-change needs network.radius above 0")
+	}
 	if !scenario.IsHex(o.OverlayPrefix) {
 		return errors.New("pushsync.origin.overlay-prefix must be lower case hex")
 	}
 	if !scenario.IsShare(o.MissingPeersShare) {
 		return errors.New("pushsync.origin.missing-peers-share must be between 0 and 1")
 	}
-	if o.Outage != nil && o.Outage.Until <= o.Outage.From {
-		return errors.New("pushsync.origin.outage: until must be after from")
+	if o.Outage != nil && (o.Outage.From < 0 || o.Outage.Until <= o.Outage.From) {
+		return errors.New("pushsync.origin.outage: from must not be negative and until must be after from")
+	}
+	if s.Stop.NetworkTime < 0 || s.Stop.SameChunkSameNode < 0 {
+		return errors.New("pushsync.stop: network-time and same-chunk-same-node must not be negative")
 	}
 	if !s.Load.Kind.Valid() {
 		return fmt.Errorf("pushsync.load.kind: %q is not upload, hot-neighborhood or near-origin", s.Load.Kind)
@@ -103,4 +109,33 @@ func (s Section) validate(sc *scenario.Scenario) error {
 		}
 	}
 	return nil
+}
+
+// Config is one run: a network, a load and a stop rule.
+type Config struct {
+	Network network.Params
+	Load    Load
+	Stop    Stop
+}
+
+// ConfigFromScenario turns a scenario file, its pushsync section and one of
+// its seeds into the parameters of a run.
+func ConfigFromScenario(sc *scenario.Scenario, sec Section, seed int64) Config {
+	p := network.ParamsFromScenario(sc, seed)
+	p.Origin = originParams(sec.Origin)
+	return Config{Network: p, Load: sec.Load, Stop: sec.Stop}
+}
+
+func originParams(o Origin) network.Origin {
+	p := network.Origin{
+		Version:           o.Version,
+		FullNode:          o.FullNode,
+		OverlayPrefix:     o.OverlayPrefix,
+		MissingPeersShare: o.MissingPeersShare,
+		RadiusChange:      o.RadiusChange,
+	}
+	if o.Outage != nil {
+		p.OutageFrom, p.OutageUntil = o.Outage.From, o.Outage.Until
+	}
+	return p
 }

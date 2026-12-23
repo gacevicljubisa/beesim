@@ -9,8 +9,8 @@
 //   - Credit: accounting and prices (credit.go)
 //   - Store: the reserve of a node (store.go)
 //
-// Params says what the network of a run looks like (params.go). It is made
-// from the shared part of a scenario (fromscenario.go). random.go has the hash
+// Params says what the network of a run looks like, and ParamsFromScenario
+// makes it from the shared part of a scenario (params.go). random.go has the hash
 // behind the random choices of the model, and says what each one depends on.
 //
 // NewGraph always adds an origin as the last node, and ParamsFromScenario

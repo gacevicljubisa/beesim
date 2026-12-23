@@ -150,6 +150,7 @@ func TestCompareRefuses(t *testing.T) {
 		{"another value that must match", batches("b", 1, must("size", "200")), []string{"size", "100", "200"}},
 		{"another simulator", otherSimulator, []string{"batchsim", "othersim"}},
 		{"no common seed", batches("b", 2, must("size", "100")), []string{"no seed in common"}},
+		{"zero unit count", func() result.Result { r := batches("b", 1, must("size", "100")); r.Unit.Count = 0; return r }(), []string{"unit count"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
