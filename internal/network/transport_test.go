@@ -221,14 +221,20 @@ func TestStreamFaults(t *testing.T) {
 }
 
 // faultsOfStreams opens n streams from node 0 to node 1, one after the other.
-// It returns a letter for each: "r" for a reset, "s" for no answer, "." for a
-// stream that is answered.
-func faultsOfStreams(t *testing.T, p Params, n int) string {
+// Before each of them it opens between streams the other way round. It returns
+// a letter for each stream to node 1: "r" for a reset, "s" for no answer, "."
+// for a stream that is answered.
+func faultsOfStreams(t *testing.T, p Params, n, between int) string {
 	t.Helper()
 	net := newTestNet(p, reply("answer"))
 	var faults strings.Builder
 	synctest.Test(t, func(t *testing.T) {
 		for range n {
+			for range between {
+				if other, err := tryOpen(t, net, 1, 0); err == nil {
+					readAll(t, other)
+				}
+			}
 			client, err := tryOpen(t, net, 0, 1)
 			switch {
 			case err != nil:
@@ -240,27 +246,34 @@ func faultsOfStreams(t *testing.T, p Params, n int) string {
 			}
 		}
 	})
+	if got, want := net.Streams(), int64(n*(1+between)); got != want {
+		t.Errorf("Streams() = %d, want %d", got, want)
+	}
 	return faults.String()
 }
 
 // The draw for a fault depends on the seed, the two nodes and the number of
-// the stream. The sequences are pinned: another draw gives other results for
-// the same seed.
+// the stream between them. The streams of another pair, also the ones the other
+// way round, do not change it. The sequences are pinned: another draw gives
+// other results for the same seed.
 func TestStreamFaultDraws(t *testing.T) {
 	stall, reset := smallParams(), smallParams()
 	stall.Groups[0].StallShare = 0.5
 	reset.StreamResetShare = 0.5
 
 	for _, tc := range []struct {
-		name   string
-		params Params
-		want   string
+		name    string
+		params  Params
+		between int
+		want    string
 	}{
-		{"stall", stall, "..s..ssss.....sss..."},
-		{"reset", reset, "r.r...rrr.rr...rrr.r"},
+		{"stall", stall, 0, "..s..ssss.....sss..."},
+		{"stall, other streams between", stall, 2, "..s..ssss.....sss..."},
+		{"reset", reset, 0, "r.r...rrr.rr...rrr.r"},
+		{"reset, other streams between", reset, 2, "r.r...rrr.rr...rrr.r"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := faultsOfStreams(t, tc.params, 20); got != tc.want {
+			if got := faultsOfStreams(t, tc.params, 20, tc.between); got != tc.want {
 				t.Errorf("faults of the first 20 streams = %s, want %s", got, tc.want)
 			}
 		})

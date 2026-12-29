@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"os"
 	"path/filepath"
 
@@ -10,17 +11,31 @@ import (
 )
 
 // compare prints the differences between the last runs of two results files.
+// With -exact it returns an error when there is one.
 func compare(args []string) error {
-	if len(args) != 2 {
+	flags := flag.NewFlagSet("compare", flag.ContinueOnError)
+	exact := flags.Bool("exact", false, "compare every value of two deterministic runs, without rounding")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 2 {
 		return errors.New("compare needs two results files: the baseline and the new run")
 	}
-	baseLabel, base, err := loadLastRun(args[0])
+	baseLabel, base, err := loadLastRun(flags.Arg(0))
 	if err != nil {
 		return err
 	}
-	newLabel, other, err := loadLastRun(args[1])
+	newLabel, other, err := loadLastRun(flags.Arg(1))
 	if err != nil {
 		return err
+	}
+	if *exact {
+		c, err := result.CompareExact(baseLabel, base, newLabel, other)
+		if err != nil {
+			return err
+		}
+		c.Write(os.Stdout)
+		return c.Err()
 	}
 	c, err := result.Compare(baseLabel, base, newLabel, other)
 	if err != nil {

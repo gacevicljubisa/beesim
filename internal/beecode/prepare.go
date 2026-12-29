@@ -11,12 +11,15 @@
 //	prepare.go    the steps of a preparation, and their clean up
 //	copy.go       the copy of one Bee package, and the imports in it
 //	ref.go        from a reference to the Bee code
+//	goroot.go     the copy of Go for a deterministic run
 package beecode
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -32,8 +35,8 @@ import (
 const (
 	beeModule = "github.com/ethersphere/bee/v2"
 	// buildDir has everything that a run generates: go.mod, go.sum, the
-	// overlay and the generated code. The files of the repository do not
-	// change when a scenario names another Bee version.
+	// overlay, the generated code and the Go copies. The files of the
+	// repository do not change when a scenario names another Bee version.
 	buildDir = ".build"
 	// generatedDir has the generated code, in the build folder. A file in it
 	// has the same path as its place in the repository.
@@ -103,7 +106,7 @@ func Prepare(root string, sim *Simulator, candidate string, other map[string]str
 		return nil, fmt.Errorf("candidate: %w", err)
 	}
 
-	if err := Clean(root); err != nil {
+	if err := cleanGenerated(root); err != nil {
 		return nil, err
 	}
 	modFile, err := copyModFiles(root)
@@ -137,9 +140,30 @@ func Prepare(root string, sim *Simulator, candidate string, other map[string]str
 	return &Build{modFile: modFile, overlay: overlay}, nil
 }
 
-// Clean removes what Prepare wrote.
+// Clean removes what Prepare and DeterministicGo wrote.
 func Clean(root string) error {
 	return os.RemoveAll(filepath.Join(root, buildDir))
+}
+
+// cleanGenerated is Clean without the Go copies, which later runs use again.
+func cleanGenerated(root string) error {
+	dir := filepath.Join(root, buildDir)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), goCopyPrefix) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, entry.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // copyModFiles copies go.mod and go.sum of the repository to the build folder.

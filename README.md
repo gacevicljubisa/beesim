@@ -41,8 +41,10 @@ Run the commands in this repository. Put the flags before the scenario file.
 | `run` | run a scenario and add the results to a results file | `go run ./cmd/beesim run scenarios/pushsync-small.yaml` |
 | `run -candidate` | use other Bee code: a tag, a commit, a branch or a local folder | `go run ./cmd/beesim run -candidate v2.8.4 scenarios/pushsync-small.yaml` |
 | `run -o` | write to another results file | `go run ./cmd/beesim run -o results/test.jsonl scenarios/pushsync-small.yaml` |
+| `run -deterministic` | get the same numbers from the same code and seed | `go run ./cmd/beesim run -deterministic scenarios/pushsync-small.yaml` |
 | `compare` | compare the last runs of two results files, the baseline first | `go run ./cmd/beesim compare results/test.jsonl results/pushsync-small.jsonl` |
-| `clean` | remove `.build/`, the files that a run generates | `go run ./cmd/beesim clean` |
+| `compare -exact` | check that two deterministic runs are identical | `go run ./cmd/beesim compare -exact results/before.jsonl results/after.jsonl` |
+| `clean` | remove `.build/`, the files that a run generates and the copy of Go | `go run ./cmd/beesim clean` |
 
 ## Examples
 
@@ -63,6 +65,15 @@ The baseline has 100 nodes on v2.8.4 and 1,000 nodes on v2.8.5. In the rollout, 
 3. Compare: `go run ./cmd/beesim compare scenarios/pushsync-rollout-baseline.yaml scenarios/pushsync-rollout.yaml`
 
 Use the same `-candidate` for steps 1 and 2. The two runs then use the same shared Bee packages. `compare` reads the default results file of each scenario file.
+
+### Check that a refactoring of Bee changes nothing
+
+1. Run the code before the change: `go run ./cmd/beesim run -deterministic -candidate master -o results/before.jsonl scenarios/pushsync-network-conditions-small.yaml`
+2. Run the refactoring: `go run ./cmd/beesim run -deterministic -candidate ../bee -o results/after.jsonl scenarios/pushsync-network-conditions-small.yaml`
+3. Compare every value: `go run ./cmd/beesim compare -exact results/before.jsonl results/after.jsonl`
+
+The exit status of step 3 is 0 only when both runs have the same seeds and every value is equal. Else it prints each
+difference. [An exact comparison](docs/how-a-run-works.md#7-exact-comparison) has the details and the limits.
 
 ### Read a comparison
 
@@ -91,11 +102,11 @@ from_origin_per_chunk              1.563  1.563       0     0.0                 
 
 To read the comparison, do these steps:
 
-1. Look for `WARNING` lines. A `WARNING` line names a failure count that is higher than in the baseline.
+1. Look for `WARNING` lines. A `WARNING` line names a failure count that is higher than in the baseline, or says that only one of the runs is deterministic.
 2. Read the `note` lines. They show what is different in the setup, and which run stopped early.
 3. Look for differences that have the same direction in every seed. This scenario has one seed. For a decision, use a scenario with more seeds.
 
-`compare` gives no pass or fail. It refuses two runs that are [not comparable](docs/how-a-run-works.md#6-compare).
+Without `-exact`, `compare` gives no pass or fail. It refuses two runs that are [not comparable](docs/how-a-run-works.md#6-compare).
 
 ## Scenario file
 
@@ -136,9 +147,10 @@ of the candidate, so the two versions must be close.
 A run adds one line for each seed to `results/<scenario>.jsonl`. git ignores this folder. beesim also reads
 the results files of its older versions.
 
-The same code and the same seed give the same numbers, with three exceptions. The numbers change from run to run
-when a scenario has `stall-share` or `stream-reset-share`. They also change when nodes send the same chunk to
-each other many times, and when nodes wait for credit (the Bee metric `overdraft_refresh` is above 0).
+With `run -deterministic`, the same code and the same seed give the same numbers. Only `wall_seconds` and the time of
+the run differ. In a normal run the numbers can change from run to run when nodes wait for credit (the Bee metric
+`overdraft_refresh` is above 0), and when nodes send the same chunk to each other many times.
+[Why the numbers change](docs/how-a-run-works.md#when-the-numbers-change) explains this. Compare two runs of the same mode.
 
 ## Where is what
 
@@ -175,3 +187,4 @@ Use `simulators/pushsync/` as the example. `cmd/`, `internal/scenario` and `inte
   A change in those parts of Bee does not show in a result.
 - A run has one origin and one upload. It has no pull sync, no retrieval and no CPU limits.
 - A result has the sums at the end of a run, not the values over time.
+- A deterministic run checks one order of events, not all the orders that can happen.
