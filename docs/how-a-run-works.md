@@ -64,9 +64,25 @@ go test -modfile=.build/go.mod -overlay=.build/overlay.json -vet=off \
 `-vet=off` is needed: `go vet` cannot enter a folder that exists only in the
 overlay.
 
+With `run -deterministic` the runner uses its own copy of Go for this command
+(`internal/beecode/goroot.go`). When more than one case of a `select` is ready,
+Go takes a random one. The copy has one changed line, in
+`src/runtime/select.go`, and always takes the same one:
+
+```go
+j := cheaprandn(uint32(norder + 1)) // Go
+j := uint32(norder)                 // the copy
+```
+
+The copy is `.build/goroot-<Go version>`, about 250 MB. The first deterministic
+run makes it, and later runs use it again. `beesim clean` removes it. The
+installed Go and the module cache do not change. When a Go version does not have
+the line exactly once, the run ends with an error. Before the simulator starts,
+the test also checks that the `select` is not random.
+
 The runner gives the test the scenario file, the results file and the id of
-the run in the variables `BEESIM_SCENARIO`, `BEESIM_RESULTS` and `BEESIM_RUN`
-(`internal/runenv/runenv.go`).
+the run in the variables `BEESIM_SCENARIO`, `BEESIM_RESULTS` and `BEESIM_RUN`,
+and the mode in `BEESIM_DETERMINISTIC` (`internal/runenv/runenv.go`).
 
 ## 4. One run for each seed
 
@@ -110,6 +126,8 @@ node groups, with the metrics that their pushsync code exports
 line has:
 
 - `format: 2`, the scenario, the simulator, the seed and the id of the run;
+- `deterministic: true` for a run with `-deterministic`. A line without it is
+  from a normal run;
 - the setup of the run as named values;
 - the unit of the work;
 - the sets of nodes: the origin and each node group. Each set has its Bee
@@ -147,11 +165,81 @@ The output has:
 - the Bee metrics of all node groups together, per unit of work;
 - the Bee metrics of each node group, per node.
 
+When only one of the two runs is deterministic, `compare` prints a `WARNING`:
+a difference can then come from the mode.
+
 A result from before format 2 has the values that must match, and
 `nodes.radius`, `nodes.reachable`, `nodes.public` and `origin.full-node`. It
 has no other settings. When only one of the two results has a setting,
 `compare` names it in a note. When both results are old, `compare` does not see
 a difference in `model` or in the stop rule.
+
+## 7. Exact comparison
+
+`go run ./cmd/beesim compare -exact <baseline> <new>`
+(`internal/result/exact.go`) shows whether two runs are identical. Use it to
+check that a refactoring of Bee does not change the behavior: the same scenario
+and seeds, once with the code before the change and once after it.
+
+It compares, for each seed and without rounding, every value that the simulator
+counted and every Bee metric of the origin and of each node group. It does not
+compare `wall_seconds`, the time, the id of the run, the Bee versions, and the
+texts `stopped` and `notes`. It prints the seed, the name and the two values of
+each difference.
+
+The exit status is 0 only when both runs have the same seeds and no value
+differs. It is 1 for a difference, and also when `compare -exact` refuses the
+runs:
+
+- a run is not deterministic;
+- anything in the setup is not the same, also a value that is only a `note` in a
+  normal comparison.
+
+A metric can be missing in one of the runs:
+
+- A metric with a label appears when it is first counted. When only one run has
+  it, that is a difference.
+- A metric without a label is always there when the Bee code has it. When only
+  one run has it, the other Bee version does not have the metric. That is a
+  `note`, and the metric is not compared. Read these notes: a new counter of an
+  error can show a change that no other value shows.
+
+Limits:
+
+- It checks one order of events for each seed. Real nodes have many orders, and
+  in some of them the two versions can still differ. More seeds and more
+  scenarios check more orders.
+- The order of the cases of a `select` decides which ready case a deterministic
+  run takes. So a change of that order in the Bee code can change the numbers,
+  although the behavior is still correct. The same can happen when the code
+  starts its goroutines or its timers in another order. A difference is a reason
+  to look, not a proof of an error.
+- It sees only what the scenario reaches. Use a scenario in which nodes wait for
+  credit and one with faults, not only a small upload.
+
+## When the numbers change
+
+In a normal run the numbers of one seed can change from run to run. The cause is
+the random choice of a `select` with more than one ready case. In virtual time
+many things happen at the same instant, so this is common: for example, a retry
+timer and the result of a push can be ready together. It shows when nodes wait for credit (the Bee
+metric `overdraft_refresh` is above 0) or send the same chunk to each other many
+times.
+
+In a deterministic run they do not change. They can change between:
+
+- a normal and a deterministic run;
+- two Go versions;
+- two versions of beesim, when the model changed.
+
+The faults `stall-share` and `stream-reset-share` are drawn from the seed, the two
+nodes and the number of the stream between these two nodes. Older versions of
+beesim used the number of the stream in the whole run. So a scenario with these
+faults gives other numbers than a results file from before that change.
+
+Older versions of beesim also rounded the values per chunk to three decimals
+before they wrote them. A comparison with such a file can show differences below
+0.001.
 
 ## Add a simulator
 
@@ -207,19 +295,10 @@ result changed. To check a change in the code of beesim:
 4. Compare the two files.
 
 ```sh
-go run ./cmd/beesim run -o results/before.jsonl scenarios/pushsync-small.yaml
+go run ./cmd/beesim run -deterministic -o results/before.jsonl scenarios/pushsync-small.yaml
 # make the change
-go run ./cmd/beesim run -o results/after.jsonl scenarios/pushsync-small.yaml
-go run ./cmd/beesim compare results/before.jsonl results/after.jsonl
+go run ./cmd/beesim run -deterministic -o results/after.jsonl scenarios/pushsync-small.yaml
+go run ./cmd/beesim compare -exact results/before.jsonl results/after.jsonl
 ```
 
-Every difference in the tables must be 0. Use a scenario that gives the same
-numbers each time. These scenarios do not:
-
-- a scenario with `stall-share` or `stream-reset-share`;
-- a scenario in which nodes send the same chunk to each other many times;
-- a scenario in which nodes wait for credit: the Bee metric `overdraft_refresh`
-  is above 0.
-
-For these scenarios most values differ by a few percent. The upload time and
-the small counts can differ by more.
+There must be no difference.

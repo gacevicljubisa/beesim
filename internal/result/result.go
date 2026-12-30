@@ -8,6 +8,7 @@
 //	v1.go       reading the lines from before format 2
 //	setup.go    helpers for the setup of a result: the text of its values, and finding a value
 //	compare.go  the comparison of two runs
+//	exact.go    the comparison of every value of two deterministic runs
 //	summary.go  the tables of one run
 //	table.go    what the tables share: the columns, the numbers and the order of the names
 //
@@ -39,6 +40,9 @@ type Result struct {
 	Run  string `json:"run"`
 	Seed int64  `json:"seed"`
 	Time string `json:"time"`
+	// Deterministic: the select of Go was not random in the run. A line that
+	// does not have it is from a run with the unchanged Go.
+	Deterministic bool `json:"deterministic,omitempty"`
 
 	// Setup is what the run simulated, apart from the Bee versions: one named
 	// value for each setting, after the default values are set.

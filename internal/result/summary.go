@@ -19,7 +19,11 @@ func WriteSummary(w io.Writer, rows []Result) {
 	slices.SortFunc(rows, func(a, b Result) int { return cmp.Compare(a.Seed, b.Seed) })
 	first := rows[0]
 
-	fmt.Fprintf(w, "scenario %s (simulator %s), run %s\n", first.Scenario, first.Simulator, first.Run)
+	mode := ""
+	if first.Deterministic {
+		mode = ", " + first.mode()
+	}
+	fmt.Fprintf(w, "scenario %s (simulator %s), run %s%s\n", first.Scenario, first.Simulator, first.Run, mode)
 	fmt.Fprintf(w, "  setup    %s\n", first.mainSettings())
 	writeNodeSets(w, first)
 	for _, r := range rows {

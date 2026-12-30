@@ -2,7 +2,6 @@ package pushsync
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/ethersphere/bee/v2/pkg/swarm"
 	"github.com/gacevicljubisa/beesim/internal/result"
@@ -71,7 +70,7 @@ func (s *Simulation) Result() result.Result {
 		res.Stopped = fmt.Sprintf("%s, after %.1f s of network time; %d of %d chunks were not done", rule, s.uploadTime.Seconds(), notFinished, len(s.chunks))
 	}
 	n := float64(len(s.chunks))
-	perChunk := func(v float64) float64 { return math.Round(v/n*1000) / 1000 }
+	perChunk := func(v float64) float64 { return v / n } // the tables round
 	res.Measured = []result.Value{
 		{Name: "not_synced", Value: float64(notSynced), Failure: true},
 		{Name: "other_errors", Value: float64(otherErrors), Failure: true},

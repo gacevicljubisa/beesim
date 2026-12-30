@@ -1,8 +1,8 @@
 // Command beesim runs scenario files and compares their results.
 //
 //	go run ./cmd/beesim list
-//	go run ./cmd/beesim run [-candidate <bee ref or folder>] [-o <results file>] <scenario file>
-//	go run ./cmd/beesim compare <baseline> <new>
+//	go run ./cmd/beesim run [-candidate <bee ref or folder>] [-o <results file>] [-deterministic] <scenario file>
+//	go run ./cmd/beesim compare [-exact] <baseline> <new>
 //	go run ./cmd/beesim clean
 //
 // Run it in the beesim repository. See README.md.
@@ -27,8 +27,11 @@ const usage = `usage:
       -candidate <ref or folder>           the Bee code of "candidate" in place of bee.candidate of the file:
                                            a tag, a commit, a branch, or the folder of a local checkout
       -o <results file>                    default results/<scenario name>.jsonl
-  beesim compare <baseline> <new>          compare the last runs of two results files (or of two scenario files)
-  beesim clean                             remove .build/, the files that a run generated
+      -deterministic                       the same code and seed give the same numbers; uses a changed copy of Go
+  beesim compare [flags] <baseline> <new>  compare the last runs of two results files (or of two scenario files); flags:
+      -exact                               compare every value of two deterministic runs, without rounding;
+                                           the exit status is 0 only when they are all equal
+  beesim clean                             remove .build/, the files that a run generated and the copy of Go
 `
 
 func main() {

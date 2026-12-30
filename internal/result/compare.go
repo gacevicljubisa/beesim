@@ -93,6 +93,14 @@ func runName(r Result) string {
 	return fmt.Sprintf("%s (run %s)", r.Scenario, r.Run)
 }
 
+// mode names the mode of a run for the reader.
+func (r Result) mode() string {
+	if r.Deterministic {
+		return "deterministic"
+	}
+	return "not deterministic"
+}
+
 func valueOrMissing(f Field, ok bool) string {
 	if !ok {
 		return "missing"
@@ -152,6 +160,9 @@ func (c *Comparison) Write(w io.Writer) {
 	fmt.Fprintln(w)
 	for _, n := range c.notes {
 		fmt.Fprintf(w, "note     %s\n", n)
+	}
+	if b.Deterministic != o.Deterministic {
+		fmt.Fprintf(w, "WARNING  the modes are not the same: the baseline is %s, the new run is %s; a difference can come from the mode\n", b.mode(), o.mode())
 	}
 	writeStopped(w, "the baseline", c.base)
 	writeStopped(w, "the new run", c.other)

@@ -8,9 +8,10 @@ package network
 //
 // Two kinds of hash are different:
 //
-//   - drawStall and drawReset also take the number of the stream in the run.
-//     It depends on the order in which the streams open, so two runs with the
-//     same seed can differ.
+//   - drawStall and drawReset also take the number of the stream among the
+//     streams from one node to the other. How many streams a pair opens, and
+//     when, depends on the run, so two runs with the same seed can differ when
+//     the run is not deterministic.
 //   - drawMissingPeer takes the start of the address of the node, not the seed.
 //
 // The keys of the nodes and the links between them are not hashes: NewGraph

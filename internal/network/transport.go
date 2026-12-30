@@ -37,7 +37,9 @@ type Net struct {
 	handlers []map[string]streamHandlers // node -> protocol name -> handlers
 	mu       sync.Mutex
 	streams  int64
-	begin    time.Time
+	// opened is the number of streams from one node to another, by {from, to}
+	opened map[[2]int]int64
+	begin  time.Time
 	// extra is added to the latency of a link by the node at either end of it.
 	extra []time.Duration
 	// stall is the share of the streams to a node that get no answer.
@@ -60,6 +62,7 @@ func NewNet(g *Graph, hooks Hooks) *Net {
 		handlers: make([]map[string]streamHandlers, len(g.Nodes)),
 		extra:    make([]time.Duration, len(g.Nodes)),
 		stall:    make([]float64, len(g.Nodes)),
+		opened:   make(map[[2]int]int64),
 	}
 	for i := range g.Nodes {
 		if grp := g.group(i); grp != nil {
@@ -155,7 +158,9 @@ func (s *streamer) NewStream(_ context.Context, address swarm.Address, _ p2p.Hea
 	}
 	n.mu.Lock()
 	n.streams++
-	count := n.streams
+	pair := [2]int{s.from, to}
+	n.opened[pair]++
+	count := n.opened[pair]
 	n.mu.Unlock()
 	stalled, err := n.streamFault(s.from, to, count)
 	if err != nil {
@@ -187,7 +192,8 @@ func (s *streamer) NewStream(_ context.Context, address swarm.Address, _ p2p.Hea
 }
 
 // streamFault decides whether a new stream has a fault. count is the number of
-// the stream in the run. An error means that the stream does not open. Before
+// the stream between the two nodes in this direction, so the streams of other
+// nodes do not change it. An error means that the stream does not open. Before
 // it returns an error, streamFault sleeps for the time that the caller waits
 // for that error. A stalled stream opens, but gets no answer.
 func (n *Net) streamFault(from, to int, count int64) (stalled bool, err error) {

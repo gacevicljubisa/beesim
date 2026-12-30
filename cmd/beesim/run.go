@@ -26,9 +26,10 @@ var errInterrupted = errors.New("the run was interrupted")
 
 // runOptions are the arguments of run. The paths are absolute.
 type runOptions struct {
-	scenario  string // the scenario file
-	candidate string // a Bee reference, or empty for bee.candidate of the scenario
-	results   string // the results file, or empty for the default one
+	scenario      string // the scenario file
+	candidate     string // a Bee reference, or empty for bee.candidate of the scenario
+	results       string // the results file, or empty for the default one
+	deterministic bool   // use the Go copy whose select is not random
 }
 
 // run runs one scenario file:
@@ -36,6 +37,7 @@ type runOptions struct {
 //  1. read the arguments
 //  2. read and check the scenario
 //  3. prepare the Bee code of its versions (package beecode)
+//     and, for a deterministic run, the copy of Go
 //  4. start the simulator, a Go test, with the scenario
 //  5. print the results of the run
 func run(args []string) error {
@@ -60,9 +62,16 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("prepare Bee versions: %w", err)
 	}
+	var goroot string
+	if opts.deterministic {
+		fmt.Println("preparing Go for a deterministic run")
+		if goroot, err = beecode.DeterministicGo(root); err != nil {
+			return fmt.Errorf("prepare Go for a deterministic run: %w", err)
+		}
+	}
 
 	id := time.Now().UTC().Format("20060102T150405Z")
-	if err := runSimulator(root, sim, build, opts, id); err != nil {
+	if err := runSimulator(root, sim, build, goroot, opts, id); err != nil {
 		return err
 	}
 	return printSummary(opts.results, id)
@@ -75,6 +84,7 @@ func parseRunArgs(args []string) (runOptions, error) {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	flags.StringVar(&opts.candidate, "candidate", "", "the Bee code of the candidate, in place of bee.candidate of the scenario file")
 	flags.StringVar(&opts.results, "o", "", "results file (default results/<scenario name>.jsonl)")
+	flags.BoolVar(&opts.deterministic, "deterministic", false, "the same code and seed give the same numbers")
 	if err := flags.Parse(args); err != nil {
 		return runOptions{}, err
 	}
@@ -118,14 +128,16 @@ func loadScenario(root string, opts runOptions) (*scenario.Scenario, *beecode.Si
 }
 
 // runSimulator runs the Go test of the simulator, which writes the results
-// with the given run id. It returns errInterrupted when Ctrl-C ended the test.
-func runSimulator(root string, sim *beecode.Simulator, build *beecode.Build, opts runOptions, id string) error {
+// with the given run id. goroot is the Go copy of a deterministic run, or empty.
+// It returns errInterrupted when Ctrl-C ended the test.
+func runSimulator(root string, sim *beecode.Simulator, build *beecode.Build, goroot string, opts runOptions, id string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
 	args := append([]string{"test"}, build.TestArgs()...)
 	args = append(args, "./simulators/"+sim.Name+"/", "-run", "^TestScenario$", "-count=1", "-v", "-timeout", "3h")
-	test := exec.CommandContext(ctx, "go", args...)
+	command, env := beecode.GoTool(goroot)
+	test := exec.CommandContext(ctx, command, args...)
 	// A Ctrl-C in a terminal goes to beesim, to "go test" and to the test
 	// binary. An interrupt that is sent to the beesim process alone ends
 	// "go test", but it can leave the test binary running until its own
@@ -138,7 +150,12 @@ func runSimulator(root string, sim *beecode.Simulator, build *beecode.Build, opt
 		runenv.Scenario+"="+opts.scenario,
 		runenv.Results+"="+opts.results,
 		runenv.Run+"="+id,
+		runenv.Deterministic+"=", // not from the caller
 	)
+	test.Env = append(test.Env, env...)
+	if opts.deterministic {
+		test.Env = append(test.Env, runenv.Deterministic+"=1")
+	}
 	test.Stdout, test.Stderr = os.Stdout, os.Stderr
 	err := test.Run()
 	if err != nil && ctx.Err() != nil {
